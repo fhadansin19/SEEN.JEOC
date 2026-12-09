@@ -7,15 +7,19 @@ import kotlin.math.max
 
 /** ศูนย์กลางข้อมูลของแอป: ทุกตัวสแกนส่งข้อมูลมาที่นี่ แล้วหน้าจอดึงไปวาดกราฟ */
 object Hub {
-    const val MAX_HISTORY = 120 // จุดย้อนหลัง (1 จุด/วินาที)
+    const val MAX_HISTORY = 120
     const val WF_ROWS = 90
 
     val running = MutableStateFlow(false)
+    val sessionStart = MutableStateFlow(System.currentTimeMillis())
     val signals = MutableStateFlow<Map<String, Sig>>(emptyMap())
+    /** ทุกสัญญาณที่เคยพบในรอบนี้ (ใช้ทำรายงานสรุป) */
+    val seenEver = MutableStateFlow<Map<String, Sig>>(emptyMap())
     val drones = MutableStateFlow<Map<String, Drone>>(emptyMap())
     val history = MutableStateFlow<Map<Band, List<Float>>>(emptyMap())
     val status = MutableStateFlow<Map<String, String>>(emptyMap())
     val alerts = MutableStateFlow<List<String>>(emptyList())
+    val events = MutableStateFlow<List<Event>>(emptyList())
 
     // Wi-Fi waterfall (ใหม่สุดอยู่บน)
     val wf24 = MutableStateFlow<List<FloatArray>>(emptyList())
@@ -28,19 +32,39 @@ object Hub {
     val audioWaterfall = MutableStateFlow<List<FloatArray>>(emptyList())
     val audioPeakHz = MutableStateFlow(0f)
     val audioLevel = MutableStateFlow(Float.NaN)
+    val audioHum = MutableStateFlow(false)
 
-    // GNSS / แม่เหล็ก
+    // GNSS / แม่เหล็ก / เซลลูลาร์
     val sats = MutableStateFlow<List<Sat>>(emptyList())
     val magUt = MutableStateFlow(Float.NaN)
+    val servingRat = MutableStateFlow<String?>(null)
+    val servingCell = MutableStateFlow<String?>(null)
+    val gnssDrop = MutableStateFlow(false)
 
-    fun put(s: Sig) = signals.update { it + (s.id to s) }
+    fun put(s: Sig) {
+        val merge = { m: Map<String, Sig> ->
+            val o = m[s.id]
+            m + (s.id to if (o == null) s else s.copy(
+                firstSeen = o.firstSeen, hits = o.hits + 1, maxLevel = max(o.maxLevel, s.level),
+            ))
+        }
+        signals.update(merge)
+        seenEver.update { m -> if (m.size > 6000 && !m.containsKey(s.id)) m else merge(m) }
+    }
+
     fun putDrone(d: Drone) = drones.update { it + (d.key to d) }
     fun setStatus(name: String, text: String) = status.update { it + (name to text) }
 
+    fun addEvent(sev: Sev, title: String, detail: String, key: String = title) {
+        events.update { (listOf(Event(System.currentTimeMillis(), sev, title, detail, key)) + it).take(400) }
+    }
+
     fun clear() {
-        signals.value = emptyMap(); drones.value = emptyMap(); history.value = emptyMap()
-        wf24.value = emptyList(); wf5.value = emptyList(); alerts.value = emptyList()
+        signals.value = emptyMap(); seenEver.value = emptyMap(); drones.value = emptyMap()
+        history.value = emptyMap(); wf24.value = emptyList(); wf5.value = emptyList()
+        alerts.value = emptyList(); events.value = emptyList()
         audioWaterfall.value = emptyList(); sats.value = emptyList()
+        sessionStart.value = System.currentTimeMillis()
     }
 
     /** เรียกทุก 1 วินาที: สรุประดับแต่ละย่านลงกราฟเส้น + waterfall + แจ้งเตือน */
@@ -80,7 +104,6 @@ object Hub {
         else -> 10_000L
     }
 
-    /** สร้างแถว waterfall ของ Wi-Fi: แต่ละ AP เป็นเนินตามความกว้างช่อง */
     private fun wifiRow(list: List<Sig>, band: Band, from: Int, to: Int, step: Int): FloatArray {
         val n = (to - from) / step
         val row = FloatArray(n) { -110f }
@@ -106,16 +129,20 @@ object Hub {
         if (d > 0) out += "ตรวจพบโดรน (Remote ID) $d ลำ"
         val wd = signals.value.values.count { it.kind == Kind.DRONE && !it.id.startsWith("rid-") }
         if (wd > 0) out += "พบสัญญาณที่เข้าข่ายโดรน/รีโมต $wd รายการ"
-        val sus = signals.value.values.count { it.kind == Kind.SUSPECT }
-        if (sus > 0) out += "สัญญาณน่าสงสัย $sus รายการ"
+        var drop = false
         if (!gnss.isNaN() && satCount >= 3) {
             val h = history.value[Band.GNSS].orEmpty().dropLast(5).filter { !it.isNaN() }.takeLast(60)
             if (h.size >= 20) {
                 val base = h.average().toFloat()
-                if (gnss < base - 8f) out += "C/N0 ของ GNSS ลดลงฉับพลัน %.0f → %.0f dB-Hz (สงสัยถูกรบกวน)".format(base, gnss)
+                if (gnss < base - 8f) {
+                    drop = true
+                    out += "C/N0 ของ GNSS ลดลงฉับพลัน %.0f → %.0f dB-Hz (สงสัยถูกรบกวน)".format(base, gnss)
+                }
             }
-            if (gnss < 20f) out += "สัญญาณ GNSS อ่อนมาก (%.0f dB-Hz) — อยู่ในอาคารหรือถูกรบกวน".format(gnss)
         }
+        gnssDrop.value = drop
+        if (servingRat.value == "GSM") out += "เครื่องเชื่อมต่อ 2G อยู่ — ระวังสถานีฐานปลอม"
+        if (audioHum.value) out += "ไมค์จับเสียงคล้ายใบพัด/มอเตอร์ต่อเนื่อง"
         return out
     }
 }

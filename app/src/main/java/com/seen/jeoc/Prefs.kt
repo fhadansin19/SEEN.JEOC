@@ -1,0 +1,46 @@
+package com.seen.jeoc
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** การตั้งค่าที่บันทึกไว้ในเครื่อง */
+object Prefs {
+    private var sp: SharedPreferences? = null
+
+    /** 0 = ตามระบบ, 1 = สว่าง, 2 = มืด */
+    val theme = MutableStateFlow(2)
+
+    fun init(ctx: Context) {
+        if (sp != null) return
+        sp = ctx.applicationContext.getSharedPreferences("seen_jeoc", Context.MODE_PRIVATE)
+        theme.value = int("theme", 2)
+    }
+
+    private fun str(k: String, d: String) = sp?.getString(k, d) ?: d
+    private fun int(k: String, d: Int) = sp?.getInt(k, d) ?: d
+    private fun bool(k: String, d: Boolean) = sp?.getBoolean(k, d) ?: d
+    private fun put(k: String, v: Any) {
+        val e = sp?.edit() ?: return
+        when (v) {
+            is String -> e.putString(k, v)
+            is Int -> e.putInt(k, v)
+            is Boolean -> e.putBoolean(k, v)
+        }
+        e.apply()
+    }
+
+    fun setTheme(v: Int) { theme.value = v; put("theme", v) }
+
+    var aiKey: String get() = str("aiKey", ""); set(v) = put("aiKey", v.trim())
+    var aiModel: String get() = str("aiModel", "claude-sonnet-5-5"); set(v) = put("aiModel", v.trim())
+    var newSigDbm: Int get() = int("newSigDbm", -70); set(v) = put("newSigDbm", v)
+    var trackerMin: Int get() = int("trackerMin", 10); set(v) = put("trackerMin", v)
+    var alertSound: Boolean get() = bool("alertSound", true); set(v) = put("alertSound", v)
+    var alertVibrate: Boolean get() = bool("alertVibrate", true); set(v) = put("alertVibrate", v)
+    var keepScreenOn: Boolean get() = bool("keepScreenOn", true); set(v) = put("keepScreenOn", v)
+    var sdrHost: String get() = str("sdrHost", "127.0.0.1"); set(v) = put("sdrHost", v.trim())
+    var sdrPort: Int get() = int("sdrPort", 14423); set(v) = put("sdrPort", v)
+    var speechSrc: String get() = str("speechSrc", "th-TH"); set(v) = put("speechSrc", v)
+    var speechDst: String get() = str("speechDst", "en"); set(v) = put("speechDst", v)
+}

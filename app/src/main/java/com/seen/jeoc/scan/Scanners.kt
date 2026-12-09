@@ -117,14 +117,20 @@ class WifiScanner(private val ctx: Context) : Scanner {
                 else -> 20
             }
             val center = if (bw > 20 && r.centerFreq0 > 0) r.centerFreq0.toDouble() else f.toDouble()
-            @Suppress("DEPRECATION") val ssid = r.SSID?.takeIf { it.isNotBlank() } ?: "(ซ่อนชื่อ)"
+            @Suppress("DEPRECATION") val raw = r.SSID?.trim('"').orEmpty()
+            val hidden = raw.isBlank()
+            val ssid = if (hidden) "(ซ่อนชื่อ)" else raw
             val mac = r.BSSID ?: continue
             val (kind, why) = DroneDb.classify(ssid, mac)
+            val sec = Classify.wifiSecurity(r.capabilities)
+            val rnd = Classify.isRandomMac(mac)
             Hub.put(
                 Sig(
                     id = "wifi-$mac", band = band, name = ssid, freqMHz = center,
                     level = r.level.toFloat(), kind = kind, bwMHz = bw,
-                    detail = "CH ${channel(f)} • $f MHz • ${bw}MHz • $mac" + (why?.let { " • $it" } ?: ""),
+                    detail = "CH ${channel(f)} • $f MHz • ${bw}MHz • $sec • $mac" + (why?.let { " • $it" } ?: ""),
+                    cat = Classify.wifiCategory(ssid, hidden), vendor = DroneDb.ouiVendor(mac),
+                    randomMac = rnd, security = sec,
                 )
             )
             if (Build.VERSION.SDK_INT >= 30) {
@@ -173,11 +179,15 @@ class BleScanner(private val ctx: Context) : Scanner {
         if (rid != null) { RemoteId.parseBle(rid, mac, r.rssi); return }
         val nm = rec?.deviceName
         val (kind, why) = DroneDb.classify(nm, mac)
+        val info = Classify.ble(rec)
+        val rnd = Classify.isRandomMac(mac)
         Hub.put(
             Sig(
-                id = "ble-$mac", band = Band.BLE, name = nm ?: "BLE $mac", freqMHz = 2440.0,
+                id = "ble-$mac", band = Band.BLE, name = nm ?: info.cat, freqMHz = 2440.0,
                 level = r.rssi.toFloat(), kind = kind,
-                detail = "$mac" + (r.txPower.takeIf { it != 127 }?.let { " • Tx $it dBm" } ?: "") + (why?.let { " • $it" } ?: ""),
+                detail = info.cat + " • $mac" + (if (rnd) " (สุ่ม)" else "") +
+                    (r.txPower.takeIf { it != 127 }?.let { " • Tx $it dBm" } ?: "") + (why?.let { " • $it" } ?: ""),
+                cat = info.cat, vendor = info.vendor, randomMac = rnd, tracker = info.tracker,
             )
         )
     }
@@ -256,6 +266,17 @@ class CellScanner(private val ctx: Context) : Scanner {
 
     private fun handle(cells: List<CellInfo>) {
         Hub.setStatus(name, "พบ ${cells.size} เซลล์")
+        val reg = cells.firstOrNull { it.isRegistered }
+        if (reg != null) {
+            Hub.servingRat.value = when {
+                reg is CellInfoLte -> "LTE"
+                Build.VERSION.SDK_INT >= 29 && reg is CellInfoNr -> "NR"
+                reg is CellInfoWcdma -> "WCDMA"
+                reg is CellInfoGsm -> "GSM"
+                else -> "อื่นๆ"
+            }
+            Hub.servingCell.value = toSig(reg)?.name
+        }
         for (c in cells) toSig(c)?.let { Hub.put(it) }
     }
 

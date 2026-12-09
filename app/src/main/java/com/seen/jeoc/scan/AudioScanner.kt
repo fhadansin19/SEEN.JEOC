@@ -34,6 +34,10 @@ class AudioScanner(private val ctx: Context) : Scanner {
     }
 
     @Volatile private var running = false
+    /** ตัวรับข้อมูลเสียงดิบ (ใช้บันทึกเป็นไฟล์ WAV) */
+    @Volatile var tap: ((ShortArray, Int) -> Unit)? = null
+    private var humFrames = 0
+    val isRunning get() = running
     private var thread: Thread? = null
 
     @SuppressLint("MissingPermission")
@@ -68,6 +72,7 @@ class AudioScanner(private val ctx: Context) : Scanner {
                     off += r
                 }
                 if (off < N) continue
+                tap?.let { runCatching { it(buf, N) } }
                 var sum = 0.0
                 for (i in 0 until N) {
                     val x = buf[i] / 32768.0
@@ -91,6 +96,16 @@ class AudioScanner(private val ctx: Context) : Scanner {
                     for (k in k0..k1) if (db[k] > m) m = db[k]
                     m
                 }
+                // ตรวจเสียงคล้ายใบพัด: โทนเด่น 80-1000 Hz สูงกว่าพื้นมาก และมีฮาร์มอนิกที่ 2 เท่า
+                val k80 = 80 * N / SR; val k1k = 1000 * N / SR; val k4k = 4000 * N / SR
+                var pk = k80
+                for (k in k80..k1k) if (db[k] > db[pk]) pk = k
+                val floor = db.copyOfRange(k80, k4k).sorted()[(k4k - k80) / 2]
+                val h2 = (2 * pk).coerceAtMost(N / 2 - 2)
+                val harm = maxOf(db[h2 - 1], db[h2], db[h2 + 1])
+                val hum = db[pk] - floor > 22f && db[pk] > -65f && harm - floor > 12f
+                humFrames = if (hum) humFrames + 1 else maxOf(0, humFrames - 2)
+                Hub.audioHum.value = humFrames > 30
                 Hub.audioSpectrum.value = bins
                 Hub.audioPeakHz.value = peakK * SR.toFloat() / N
                 Hub.audioLevel.value = (10 * log10(sum / N + 1e-12)).toFloat()

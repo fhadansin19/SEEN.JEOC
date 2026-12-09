@@ -7,15 +7,18 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import com.seen.jeoc.scan.has
 import com.seen.jeoc.ui.JeocTheme
 import com.seen.jeoc.ui.MainScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            Controller.start(this)
+            Controller.startService(this)
         }
 
     private val perms: List<String> = buildList {
@@ -23,30 +26,35 @@ class MainActivity : ComponentActivity() {
         add(Manifest.permission.ACCESS_COARSE_LOCATION)
         add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_SCAN)
-        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        if (Build.VERSION.SDK_INT >= 33) {
+            add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            add(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Prefs.init(this)
         setContent {
             JeocTheme {
                 MainScreen(
-                    onToggle = { if (Hub.running.value) Controller.stop() else startScan() },
+                    onToggle = { if (Hub.running.value) Controller.stopService(this) else startScan() },
                     onClear = { Hub.clear() },
                 )
             }
         }
-        if (savedInstanceState == null) startScan()
+        lifecycleScope.launch {
+            while (true) {
+                if (Prefs.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                delay(2000)
+            }
+        }
+        if (savedInstanceState == null && !Hub.running.value) startScan()
     }
 
     private fun startScan() {
         val need = perms.filter { !has(it) }
-        if (need.isEmpty()) Controller.start(this) else permLauncher.launch(need.toTypedArray())
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        if (isFinishing) Controller.stop()
+        if (need.isEmpty()) Controller.startService(this) else permLauncher.launch(need.toTypedArray())
     }
 }
