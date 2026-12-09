@@ -2,6 +2,7 @@ package com.seen.jeoc.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.seen.jeoc.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -160,7 +163,15 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(if (running) pal.accent else pal.dim))
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("SEEN.JEOC", fontWeight = FontWeight.Black, fontSize = 22.sp, color = pal.accent, fontFamily = FontFamily.Monospace)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("SEEN.JEOC", fontWeight = FontWeight.Black, fontSize = 22.sp, color = pal.accent, fontFamily = FontFamily.Monospace)
+                        Spacer(Modifier.width(6.dp))
+                        Image(
+                            painter = painterResource(R.drawable.unit_logo),
+                            contentDescription = "ตราหน่วย",
+                            modifier = Modifier.height(28.dp),
+                        )
+                    }
                     Text(
                         if (guard) "🛡 โหมดตั้งรับทำงาน" else "ตัวตรวจจับคลื่นด้วยมือถือ • รับอย่างเดียว",
                         fontSize = 11.sp, color = if (guard) pal.warn else pal.dim, maxLines = 1,
