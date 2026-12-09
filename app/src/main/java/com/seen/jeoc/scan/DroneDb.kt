@@ -1,0 +1,35 @@
+package com.seen.jeoc.scan
+
+import com.seen.jeoc.Kind
+
+/** ฐานข้อมูลอย่างง่ายสำหรับจัดประเภทสัญญาณว่าเข้าข่ายโดรนหรือไม่ (แก้ไข/เพิ่มได้) */
+object DroneDb {
+    // ชื่อ SSID / ชื่อ BLE ที่มักเป็นโดรนหรือรีโมตที่ใช้ Wi-Fi
+    private val dronePatterns = listOf(
+        "TELLO", "RMTT", "DJI", "MAVIC", "SPARK", "PHANTOM", "INSPIRE", "AVATA",
+        "PARROT", "BEBOP", "ANAFI", "DISCO", "SKYCONTROLLER", "SKYDIO", "AUTEL", "EVO_",
+        "YUNEEC", "TYPHOON", "HUBSAN", "SYMA", "EACHINE", "SJRC", "POTENSIC", "SNAPTAIN",
+        "HOLY STONE", "HOLYSTONE", "JJRC", "MJX", "WIFI_UAV", "WIFI-UAV", "WIFIUAV", "UAV",
+        "DRONE", "FPV", "E58", "E88", "4DRC", "RUKO", "FIMI", "XIAOMI_FIMI", "ZINO", "HOVERAIR",
+    )
+    private val suspectPatterns = listOf("RC_", "RC-", "GIMBAL", "CAMERA-", "GOPRO", "HDZERO", "WALKSNAIL")
+
+    // OUI (3 ไบต์แรกของ MAC) ของผู้ผลิตโดรน
+    private val droneOui = mapOf(
+        "60:60:1F" to "DJI", "34:D2:62" to "DJI", "48:1C:B9" to "DJI", "E4:7A:2C" to "DJI",
+        "58:B8:58" to "DJI", "04:A8:5A" to "DJI", "9C:5A:8A" to "DJI",
+        "90:03:B7" to "Parrot", "A0:14:3D" to "Parrot", "00:12:1C" to "Parrot",
+        "00:26:7E" to "Parrot", "90:3A:E6" to "Parrot",
+        "38:1D:14" to "Skydio", "EC:5B:CD" to "Autel",
+    )
+
+    fun ouiVendor(mac: String): String? = droneOui[mac.uppercase().take(8)]
+
+    fun classify(name: String?, mac: String): Pair<Kind, String?> {
+        val up = name?.uppercase().orEmpty()
+        ouiVendor(mac)?.let { return Kind.DRONE to "OUI: $it" }
+        dronePatterns.firstOrNull { up.contains(it) }?.let { return Kind.DRONE to "ชื่อตรง: $it" }
+        suspectPatterns.firstOrNull { up.contains(it) }?.let { return Kind.SUSPECT to "ชื่อคล้าย: $it" }
+        return Kind.NORMAL to null
+    }
+}
