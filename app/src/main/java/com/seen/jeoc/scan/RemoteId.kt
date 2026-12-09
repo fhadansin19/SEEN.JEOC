@@ -3,6 +3,7 @@ package com.seen.jeoc.scan
 import android.os.ParcelUuid
 import com.seen.jeoc.Band
 import com.seen.jeoc.Drone
+import com.seen.jeoc.GeoStore
 import com.seen.jeoc.Hub
 import com.seen.jeoc.Kind
 import com.seen.jeoc.Sig
@@ -34,6 +35,7 @@ object RemoteId {
         d.rssi = rssi
         d.seen = System.currentTimeMillis()
         Hub.putDrone(d)
+        GeoStore.onDrone(d)
         Hub.put(
             Sig(
                 id = "rid-$key", band = band, name = "โดรน " + (d.uasId ?: mac),

@@ -41,6 +41,7 @@ object Controller {
         val a = ctx.applicationContext
         app = a
         Prefs.init(a)
+        GeoStore.init(a)
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         scope = s
         val au = AudioScanner(a)

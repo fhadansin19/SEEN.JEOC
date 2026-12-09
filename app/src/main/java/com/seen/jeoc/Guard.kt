@@ -89,12 +89,24 @@ object Guard {
 
         if (Hub.audioHum.value) raise(ctx, Sev.WARN, "hum", "เสียงคล้ายใบพัด/มอเตอร์", "โทนเด่น %.0f Hz ต่อเนื่อง".format(Hub.audioPeakHz.value), 60_000)
 
+        // โหมดทะเบียนเครื่องส่ง: สัญญาณแรงที่ไม่อยู่ในทะเบียน = เตือน
+        if (Prefs.registryMode) {
+            val reg = GeoStore.registry.value
+            sigs.forEach { s ->
+                val usable = s.band != Band.BLE || (!s.randomMac || s.tracker)
+                if (usable && s.kind == Kind.NORMAL && s.id !in reg && s.level >= Prefs.newSigDbm) {
+                    raise(ctx, Sev.WARN, "unreg-${s.id}", "ไม่อยู่ในทะเบียน",
+                        "${s.name} • ${s.freqMHz?.let { "%.1f MHz".format(it) } ?: s.band.th} • ${s.level.toInt()} dBm", 900_000)
+                }
+            }
+        }
+
         val base = baseline.value
         if (enabled.value && base != null) {
             val th = Prefs.newSigDbm
             sigs.forEach { s ->
                 val usable = s.band != Band.BLE || (!s.randomMac || s.tracker)
-                if (!usable) return@forEach
+                if (!usable || GeoStore.isRegistered(s.id)) return@forEach
                 val b = base[s.id]
                 if (b == null && s.level >= th) {
                     raise(ctx, Sev.WARN, "new-${s.id}", "สัญญาณใหม่เข้ามา", "${s.name} • ${s.level.toInt()} dBm • ${s.band.th}", 600_000)

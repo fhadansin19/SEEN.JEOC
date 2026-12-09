@@ -36,6 +36,7 @@ import android.telephony.CellSignalStrengthNr
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.seen.jeoc.Band
+import com.seen.jeoc.GeoStore
 import com.seen.jeoc.Hub
 import com.seen.jeoc.Kind
 import com.seen.jeoc.Sat
@@ -357,7 +358,7 @@ class GnssScanner(private val ctx: Context) : Scanner {
     override val name = "GNSS"
     private val lm = ctx.getSystemService(LocationManager::class.java)
     private val listener = object : LocationListener {
-        override fun onLocationChanged(location: Location) {}
+        override fun onLocationChanged(location: Location) = GeoStore.onLocation(location)
         override fun onProviderEnabled(provider: String) {}
         override fun onProviderDisabled(provider: String) {}
         @Deprecated("old API")
@@ -386,6 +387,10 @@ class GnssScanner(private val ctx: Context) : Scanner {
         else Hub.setStatus(name, "กำลังค้นหาดาวเทียม…")
         lm.registerGnssStatusCallback(cb, Handler(Looper.getMainLooper()))
         lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
+        if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000L, 0f, listener, Looper.getMainLooper()) }
+        }
+        runCatching { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { GeoStore.onLocation(it) } }
     }
 
     private fun cons(t: Int) = when (t) {

@@ -149,7 +149,7 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
     val running by Hub.running.collectAsState()
     val alerts by Hub.alerts.collectAsState()
     val guard by Guard.enabled.collectAsState()
-    val tabs = listOf("ภาพรวม", "ตั้งรับ", "สเปกตรัม", "สัญญาณ", "โดรน", "GNSS", "สรุป", "AI", "เสียง/แปล", "อุปกรณ์เสริม", "ตั้งค่า")
+    val tabs = listOf("ภาพรวม", "แผนที่", "ตั้งรับ", "สเปกตรัม", "สัญญาณ", "โดรน", "GNSS", "สรุป", "AI", "เสียง/แปล", "อุปกรณ์เสริม", "ตั้งค่า")
 
     Surface(Modifier.fillMaxSize(), color = pal.bg) {
         Column(Modifier.fillMaxSize()) {
@@ -182,7 +182,7 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                 Text(
                     "⚠ $it", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth().background(pal.danger.copy(alpha = 0.85f))
-                        .clickable { tab = 1 }.padding(horizontal = 14.dp, vertical = 4.dp),
+                        .clickable { tab = 2 }.padding(horizontal = 14.dp, vertical = 4.dp),
                 )
             }
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp, containerColor = pal.bg, contentColor = pal.accent) {
@@ -190,15 +190,16 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
             }
             when (tab) {
                 0 -> OverviewTab()
-                1 -> GuardTab()
-                2 -> SpectrumTab()
-                3 -> SignalsTab()
-                4 -> DroneTab()
-                5 -> GnssTab()
-                6 -> SummaryTab()
-                7 -> AiTab()
-                8 -> VoiceTab()
-                9 -> SdrTab()
+                1 -> MapTab()
+                2 -> GuardTab()
+                3 -> SpectrumTab()
+                4 -> SignalsTab()
+                5 -> DroneTab()
+                6 -> GnssTab()
+                7 -> SummaryTab()
+                8 -> AiTab()
+                9 -> VoiceTab()
+                10 -> SdrTab()
                 else -> SettingsTab()
             }
         }

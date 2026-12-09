@@ -185,13 +185,15 @@ object Analyzer {
     }
 
     fun csv(): String = buildString {
-        appendLine("band,name,category,vendor,freq_mhz,bw_mhz,level_dbm,max_dbm,security,random_mac,tracker,kind,first_seen,last_seen,hits,detail")
+        appendLine("band,name,category,vendor,freq_mhz,bw_mhz,level_dbm,max_dbm,security,random_mac,tracker,kind,first_seen,last_seen,hits,est_lat,est_lon,est_radius_m,registered,detail")
         Hub.seenEver.value.values.sortedBy { it.band.ordinal }.forEach {
             fun q(s: String?) = "\"" + (s ?: "").replace("\"", "'") + "\""
-            appendLine(listOf(
+            appendLine(listOf<Any>(
                 it.band.name, q(it.name), q(it.cat), q(it.vendor), it.freqMHz?.let { f -> "%.1f".format(f) } ?: "",
                 it.bwMHz, it.level.toInt(), it.maxLevel.toInt(), q(it.security), it.randomMac, it.tracker, it.kind,
-                q(df.format(Date(it.firstSeen))), q(df.format(Date(it.seen))), it.hits, q(it.detail),
+                q(df.format(Date(it.firstSeen))), q(df.format(Date(it.seen))), it.hits,
+                *GeoStore.estimate(it)?.let { e -> arrayOf<Any>("%.6f".format(e.lat), "%.6f".format(e.lon), e.radiusM.toInt()) } ?: arrayOf<Any>("", "", ""),
+                GeoStore.isRegistered(it.id), q(it.detail),
             ).joinToString(","))
         }
     }

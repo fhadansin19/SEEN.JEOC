@@ -42,5 +42,12 @@ object Prefs {
     var sdrHost: String get() = str("sdrHost", "127.0.0.1"); set(v) = put("sdrHost", v.trim())
     var sdrPort: Int get() = int("sdrPort", 14423); set(v) = put("sdrPort", v)
     var speechSrc: String get() = str("speechSrc", "th-TH"); set(v) = put("speechSrc", v)
+    var registry: Set<String>
+        get() = sp?.getStringSet("registry", emptySet())?.toSet() ?: emptySet()
+        set(v) { sp?.edit()?.putStringSet("registry", v)?.apply() }
+    var registryMode: Boolean get() = bool("registryMode", false); set(v) = put("registryMode", v)
+    /** 0 = ตามธีม, 1 = มาตรฐาน, 2 = กลางคืน, 3 = ยุทธวิธี (โทนอำพัน) */
+    var mapStyle: Int get() = int("mapStyle", 3); set(v) = put("mapStyle", v)
+    var mapSweep: Boolean get() = bool("mapSweep", true); set(v) = put("mapSweep", v)
     var speechDst: String get() = str("speechDst", "en"); set(v) = put("speechDst", v)
 }

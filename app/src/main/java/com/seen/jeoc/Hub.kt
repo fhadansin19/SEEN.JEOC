@@ -49,6 +49,7 @@ object Hub {
             ))
         }
         signals.update(merge)
+        GeoStore.sample(s)
         seenEver.update { m -> if (m.size > 6000 && !m.containsKey(s.id)) m else merge(m) }
     }
 
@@ -65,6 +66,7 @@ object Hub {
         alerts.value = emptyList(); events.value = emptyList()
         audioWaterfall.value = emptyList(); sats.value = emptyList()
         sessionStart.value = System.currentTimeMillis()
+        GeoStore.clear()
     }
 
     /** เรียกทุก 1 วินาที: สรุประดับแต่ละย่านลงกราฟเส้น + waterfall + แจ้งเตือน */
