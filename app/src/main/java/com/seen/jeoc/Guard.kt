@@ -87,6 +87,16 @@ object Guard {
                 }
             }
 
+        // อากาศยาน: รหัสฉุกเฉิน และบินต่ำใกล้ตำแหน่งเรา
+        val me = GeoStore.me.value
+        Air.planes.value.forEach { p ->
+            Air.squawkMeaning(p.squawk)?.let { raise(ctx, Sev.HIGH, "sqk-${p.hex}-${p.squawk}", "อากาศยานแจ้งรหัส $it", "${p.label} • ${p.type ?: ""} • ${p.altFt ?: "-"} ft", 600_000) }
+            if (me != null && !p.ground && (p.altFt ?: 99999) < 1500) {
+                val d = GeoStore.dist(me.lat, me.lon, p.lat, p.lon)
+                if (d < 3000) raise(ctx, Sev.WARN, "low-${p.hex}", "อากาศยานบินต่ำใกล้ตำแหน่ง", "${p.label} • ${Air.category(p.cat)} • ${p.altFt} ft • ห่าง ${GeoStore.fmtDist(d)}", 600_000)
+            }
+        }
+
         if (Hub.audioHum.value) raise(ctx, Sev.WARN, "hum", "เสียงคล้ายใบพัด/มอเตอร์", "โทนเด่น %.0f Hz ต่อเนื่อง".format(Hub.audioPeakHz.value), 60_000)
 
         // โหมดทะเบียนเครื่องส่ง: สัญญาณแรงที่ไม่อยู่ในทะเบียน = เตือน

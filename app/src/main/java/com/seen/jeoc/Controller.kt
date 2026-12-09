@@ -49,6 +49,7 @@ object Controller {
         listOf(WifiScanner(a), BleScanner(a), CellScanner(a), GnssScanner(a), au, MagScanner(a)).forEach {
             try { it.start(s); scanners += it } catch (e: Throwable) { Hub.setStatus(it.name, "ผิดพลาด: ${e.message}") }
         }
+        Air.start(s, a)
         s.launch {
             while (isActive) {
                 Hub.tick()
@@ -63,6 +64,7 @@ object Controller {
         scanners.forEach { runCatching { it.stop() } }
         scanners.clear()
         audio = null
+        Air.stop()
         scope?.cancel()
         scope = null
         Hub.running.value = false

@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -58,7 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.seen.jeoc.Air
 import com.seen.jeoc.Analyzer
+import com.seen.jeoc.Plane
 import com.seen.jeoc.Band
 import com.seen.jeoc.DronePt
 import com.seen.jeoc.GeoSample
@@ -107,6 +110,8 @@ data class Scene(
     val selected: String? = null,
     val rings: Boolean = true,
     val showTrack: Boolean = true,
+    val planes: List<Plane> = emptyList(),
+    val planeTrails: Map<String, List<Pair<Double, Double>>> = emptyMap(),
 )
 
 private fun Sig.isNoise() = band == Band.BLE && randomMac && !tracker && kind == Kind.NORMAL && vendor == null
@@ -140,6 +145,8 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
         hunt = target?.let { GeoStore.samplesOf(it) }.orEmpty(),
         me = GeoStore.me.value, heading = GeoStore.heading.value, selected = selected ?: target,
         rings = "rings" in layers, showTrack = "track" in layers,
+        planes = if ("air" in layers) Air.planes.value else emptyList(),
+        planeTrails = if ("air" in layers) Air.trails.value else emptyMap(),
     )
 }
 
@@ -306,10 +313,51 @@ class SceneOverlay : Overlay() {
             hits += Triple("drone:${dr.key}", x, y)
         }
 
+        // 5.5) อากาศยานจาก ADS-B
+        for (pl in s.planes) {
+            val col = when {
+                pl.emergency -> 0xFFFF1744.toInt()
+                pl.ground -> 0xFF9E9E9E.toInt()
+                (pl.altFt ?: 0) < 3000 -> 0xFFFF9100.toInt()
+                (pl.altFt ?: 0) < 10000 -> 0xFFFFEA00.toInt()
+                else -> 0xFF40C4FF.toInt()
+            }
+            s.planeTrails[pl.hex]?.let { tr ->
+                if (tr.size > 1) {
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = (col and 0x00FFFFFF) or 0x77000000
+                    val path = Path()
+                    tr.forEachIndexed { i, (la, lo) -> val q = pt(mv, la, lo); if (i == 0) path.moveTo(q.x.toFloat(), q.y.toFloat()) else path.lineTo(q.x.toFloat(), q.y.toFloat()) }
+                    c.drawPath(path, p)
+                }
+            }
+            val q = pt(mv, pl.lat, pl.lon)
+            val x = q.x.toFloat(); val y = q.y.toFloat()
+            val sel = "plane:${pl.hex}" == s.selected
+            c.save()
+            c.rotate((pl.track ?: 0.0).toFloat(), x, y)
+            val k = if (sel) 1.5f else 1.1f
+            val body = Path().apply {
+                moveTo(x, y - 22 * k)
+                lineTo(x + 3 * k, y - 8 * k); lineTo(x + 20 * k, y + 2 * k); lineTo(x + 20 * k, y + 6 * k); lineTo(x + 3 * k, y + 2 * k)
+                lineTo(x + 3 * k, y + 14 * k); lineTo(x + 8 * k, y + 19 * k); lineTo(x + 8 * k, y + 22 * k); lineTo(x, y + 19 * k)
+                lineTo(x - 8 * k, y + 22 * k); lineTo(x - 8 * k, y + 19 * k); lineTo(x - 3 * k, y + 14 * k); lineTo(x - 3 * k, y + 2 * k)
+                lineTo(x - 20 * k, y + 6 * k); lineTo(x - 20 * k, y + 2 * k); lineTo(x - 3 * k, y - 8 * k); close()
+            }
+            p.style = Paint.Style.FILL; p.color = col; c.drawPath(body, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0xDD000000.toInt(); c.drawPath(body, p)
+            c.restore()
+            val alt = if (pl.ground) "พื้น" else pl.altM?.let { "${(it / 10).roundToInt() * 10} ม." } ?: ""
+            label(c, "${pl.label} • $alt", x + 26f, y - 6f, col, if (sel) 30f else 24f)
+            if (sel || pl.emergency) pl.squawk?.let { label(c, "SQK $it", x + 26f, y + 22f, col, 22f) }
+            hits += Triple("plane:${pl.hex}", x, y)
+        }
+
         // 6) เส้นทิศจากเราไปเป้าที่เลือก
         if (me != null && mp != null) {
-            val tgt = s.emits.firstOrNull { it.id == s.selected }
-            if (tgt != null) {
+            val tgtPos = s.emits.firstOrNull { it.id == s.selected }?.let { it.lat to it.lon }
+                ?: s.planes.firstOrNull { "plane:${it.hex}" == s.selected }?.let { it.lat to it.lon }
+            if (tgtPos != null) {
+                val tgt = object { val lat = tgtPos.first; val lon = tgtPos.second }
                 val q = pt(mv, tgt.lat, tgt.lon)
                 p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = accent; p.pathEffect = dash
                 c.drawLine(mp.x.toFloat(), mp.y.toFloat(), q.x.toFloat(), q.y.toFloat(), p); p.pathEffect = null
@@ -377,13 +425,16 @@ fun MapTab() {
     val sigs by Hub.signals.collectAsState()
     val events by Hub.events.collectAsState()
     val drones by Hub.drones.collectAsState()
+    val planes by Air.planes.collectAsState()
+    val airStatus by Air.status.collectAsState()
 
-    var layers by remember { mutableStateOf(setOf("wifi", "cell", "drone", "track", "rings")) }
+    var layers by remember { mutableStateOf(setOf("wifi", "cell", "drone", "air", "track", "rings")) }
     var selected by remember { mutableStateOf<String?>(null) }
     var follow by remember { mutableStateOf(true) }
     var style by remember { mutableIntStateOf(Prefs.mapStyle) }
     var sweepOn by remember { mutableStateOf(Prefs.mapSweep) }
-    var panel by remember { mutableIntStateOf(0) } // 0 ไม่มี, 1 รายการเป้า, 2 แจ้งเตือน, 3 คำอธิบาย
+    var panel by remember { mutableIntStateOf(0) } // 0 สถานะ, 1 เป้า, 2 อากาศยาน, 3 แจ้งเตือน, 4 สัญลักษณ์
+    var open by remember { mutableStateOf(false) }
     var scene by remember { mutableStateOf(Scene()) }
     var msg by remember { mutableStateOf<String?>(null) }
 
@@ -393,17 +444,13 @@ fun MapTab() {
     overlay.dark = pal.dark || style == 2 || style == 3
     overlay.colors = Band.entries.associateWith { pal.band(it).toArgb() }
     overlay.sweepOn = sweepOn
-    overlay.onTap = { id ->
-        if (id != null && id.startsWith("drone:")) { selected = null; panel = 0; msg = "โดรน: ดูรายละเอียดที่แท็บ โดรน" }
-        else { selected = id }
-    }
+    overlay.onTap = { id -> if (id != null && id.startsWith("drone:")) { selected = null; msg = "โดรน: ดูรายละเอียดเต็มที่แท็บ โดรน" } else { selected = id } }
     overlay.onPan = { follow = false }
 
     DisposableEffect(Unit) {
         GeoStore.startCompass(ctx)
         onDispose { GeoStore.stopCompass(ctx) }
     }
-
     LaunchedEffect(layers, selected, target, reg) {
         while (true) {
             scene = buildScene(layers, selected, target)
@@ -427,91 +474,100 @@ fun MapTab() {
         mapRef[0]?.overlayManager?.tilesOverlay?.setColorFilter(tileFilter(style, pal.dark))
     }
 
-    Box(Modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { c ->
-                val cfg = Configuration.getInstance()
-                cfg.load(c, c.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
-                cfg.userAgentValue = c.packageName
-                val base = File(c.cacheDir, "osmdroid")
-                cfg.osmdroidBasePath = base
-                cfg.osmdroidTileCache = File(base, "tiles")
-                MapView(c).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
-                    setMultiTouchControls(true)
-                    zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-                    isTilesScaledToDpi = true
-                    minZoomLevel = 3.0
-                    maxZoomLevel = 19.5
-                    controller.setZoom(15.5)
-                    val start = GeoStore.me.value
-                    controller.setCenter(if (start != null) GeoPoint(start.lat, start.lon) else GeoPoint(13.7563, 100.5018))
-                    overlayManager.tilesOverlay.setColorFilter(tileFilter(style, pal.dark))
-                    overlays.add(overlay)
-                    mapRef[0] = this
-                }
-            },
-        )
-        DisposableEffect(Unit) {
-            mapRef[0]?.onResume()
-            onDispose { mapRef[0]?.onPause(); mapRef[0]?.onDetach(); mapRef[0] = null }
-        }
+    fun goTo(lat: Double, lon: Double) { follow = false; mapRef[0]?.controller?.animateTo(GeoPoint(lat, lon)) }
 
-        // ---------- แถบชั้นข้อมูลด้านบน
+    Column(Modifier.fillMaxSize().clipToBounds()) {
+        // ---------- แถว 1: ชั้นข้อมูล (อยู่นอกแผนที่ ไม่ทับกัน)
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+            Modifier.fillMaxWidth().background(pal.bg).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf("wifi" to "Wi-Fi", "ble" to "BLE", "cell" to "เซลล์", "drone" to "โดรน", "track" to "เส้นทาง/GNSS", "rings" to "วงระยะ", "hideReg" to "ซ่อนที่ลงทะเบียน")
+            listOf("wifi" to "Wi-Fi", "ble" to "BLE", "cell" to "เซลล์", "drone" to "โดรน", "air" to "✈ อากาศยาน", "track" to "เส้นทาง/GNSS", "rings" to "วงระยะ", "hideReg" to "ซ่อนที่ลงทะเบียน")
                 .forEach { (k, n) -> MapChip(n, k in layers) { layers = if (k in layers) layers - k else layers + k } }
         }
 
-        // ---------- ปุ่มด้านขวา
-        Column(
-            Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RoundBtn(if (follow) "◉" else "◎", follow) {
-                follow = true
-                me?.let { mapRef[0]?.controller?.animateTo(GeoPoint(it.lat, it.lon)) }
+        // ---------- แถว 2: แผนที่
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize().clipToBounds(),
+                factory = { c ->
+                    val cfg = Configuration.getInstance()
+                    cfg.load(c, c.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
+                    cfg.userAgentValue = c.packageName
+                    val base = File(c.cacheDir, "osmdroid")
+                    cfg.osmdroidBasePath = base
+                    cfg.osmdroidTileCache = File(base, "tiles")
+                    MapView(c).apply {
+                        clipToOutline = true
+                        setTileSource(TileSourceFactory.MAPNIK)
+                        setMultiTouchControls(true)
+                        zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+                        isTilesScaledToDpi = true
+                        minZoomLevel = 3.0
+                        maxZoomLevel = 19.5
+                        controller.setZoom(14.0)
+                        val start = GeoStore.me.value
+                        controller.setCenter(if (start != null) GeoPoint(start.lat, start.lon) else GeoPoint(13.7563, 100.5018))
+                        overlayManager.tilesOverlay.setColorFilter(tileFilter(style, pal.dark))
+                        overlays.add(overlay)
+                        mapRef[0] = this
+                    }
+                },
+            )
+            DisposableEffect(Unit) {
+                mapRef[0]?.onResume()
+                onDispose { mapRef[0]?.onPause(); mapRef[0]?.onDetach(); mapRef[0] = null }
             }
-            RoundBtn("＋", false) { mapRef[0]?.controller?.zoomIn() }
-            RoundBtn("－", false) { mapRef[0]?.controller?.zoomOut() }
-            RoundBtn("🗺", false) {
-                style = (style + 1) % 4; Prefs.mapStyle = style; msg = "แผนที่: ${STYLE_NAMES[style]}"
+
+            // ปุ่มควบคุมแผนที่ (มุมขวาบน 4 ปุ่ม)
+            Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RoundBtn(if (follow) "◉" else "◎", follow) { follow = true; me?.let { goTo(it.lat, it.lon); follow = true } }
+                RoundBtn("🗺", false) { style = (style + 1) % 4; Prefs.mapStyle = style; msg = "แผนที่: ${STYLE_NAMES[style]}" }
+                RoundBtn("📡", sweepOn) { sweepOn = !sweepOn; Prefs.mapSweep = sweepOn }
+                RoundBtn("⇪", false) {
+                    val f = File(ctx.cacheDir, "SEEN_JEOC_map.kml")
+                    f.writeText(GeoStore.kml())
+                    shareFile(ctx, f, "application/vnd.google-earth.kml+xml")
+                }
             }
-            RoundBtn("📡", sweepOn) { sweepOn = !sweepOn; Prefs.mapSweep = sweepOn }
-            RoundBtn("☰", panel == 1) { panel = if (panel == 1) 0 else 1 }
-            RoundBtn("⚠", panel == 2) { panel = if (panel == 2) 0 else 2 }
-            RoundBtn("ⓘ", panel == 3) { panel = if (panel == 3) 0 else 3 }
-            RoundBtn("⇪", false) {
-                val f = File(ctx.cacheDir, "SEEN_JEOC_map.kml")
-                f.writeText(GeoStore.kml())
-                shareFile(ctx, f, "application/vnd.google-earth.kml+xml")
+            Column(Modifier.align(Alignment.TopStart).padding(8.dp).fillMaxWidth(0.8f)) {
+                if (me == null || GeoStore.fresh() == null) MapCard(pal.warn.copy(alpha = 0.92f)) {
+                    Body("รอพิกัด GPS… ออกไปที่โล่ง และเปิดตำแหน่งแบบความแม่นยำสูง", color = Color.Black, size = 12, bold = true)
+                }
+                msg?.let {
+                    LaunchedEffect(it) { delay(2500); msg = null }
+                    MapCard { Body(it, size = 12) }
+                }
             }
         }
 
-        // ---------- ส่วนล่าง
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)) {
-            msg?.let {
-                LaunchedEffect(it) { delay(2500); msg = null }
-                MapCard { Body(it, size = 12) }
-            }
-            if (me == null || GeoStore.fresh() == null) MapCard(pal.warn.copy(alpha = 0.9f)) {
-                Body("รอพิกัด GPS… ออกไปที่โล่ง และเปิดตำแหน่ง (Location) แบบความแม่นยำสูง", color = Color.Black, size = 12, bold = true)
-            }
-            when (panel) {
-                1 -> TargetList(scene, sigs, reg) { selected = it; panel = 0; follow = false; scene.emits.firstOrNull { e -> e.id == it }?.let { e -> mapRef[0]?.controller?.animateTo(GeoPoint(e.lat, e.lon)) } }
-                2 -> AlertList(events)
-                3 -> Legend()
-            }
+        // ---------- แถว 3: แผงข้อมูลด้านล่าง
+        Column(Modifier.fillMaxWidth().background(pal.bg).padding(horizontal = 8.dp, vertical = 6.dp)) {
             val tid = target
             val sid = selected
             when {
                 tid != null -> HuntPanel(tid, sigs[tid], scene, me, heading)
+                sid != null && sid.startsWith("plane:") ->
+                    planes.firstOrNull { "plane:${it.hex}" == sid }?.let { PlaneCard(it, me) { selected = null } } ?: run { selected = null }
                 sid != null -> TargetCard(sid, sigs[sid] ?: Hub.seenEver.value[sid], scene, me, sid in reg) { selected = null }
-                else -> StatusStrip(me, scene, drones.size, reg.size, mapRef[0]?.zoomLevelDouble ?: 0.0)
+                else -> {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val unread = events.count { it.sev != Sev.INFO && System.currentTimeMillis() - it.t < 600_000 }
+                        listOf("สถานะ", "เป้า ${scene.emits.size}", "อากาศยาน ${planes.size}", "แจ้งเตือน" + if (unread > 0) " $unread" else "", "สัญลักษณ์")
+                            .forEachIndexed { i, n -> MapChip(n, open && panel == i) { if (open && panel == i) open = false else { panel = i; open = true } } }
+                    }
+                    if (open) when (panel) {
+                        1 -> TargetList(scene, sigs, reg) { id -> selected = id; open = false; scene.emits.firstOrNull { it.id == id }?.let { goTo(it.lat, it.lon) } }
+                        2 -> PlaneList(planes, me, airStatus) { pl -> selected = "plane:${pl.hex}"; open = false; goTo(pl.lat, pl.lon) }
+                        3 -> AlertList(events)
+                        4 -> Legend()
+                        else -> StatusStrip(me, scene, drones.size, reg.size, mapRef[0]?.zoomLevelDouble ?: 0.0, airStatus)
+                    } else StatusLine(me, scene, planes.size)
+                }
             }
         }
     }
@@ -523,12 +579,12 @@ fun MapTab() {
 private fun MapChip(text: String, on: Boolean, onClick: () -> Unit) {
     val pal = LocalPal.current
     Text(
-        text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         color = if (on) Color.Black else pal.text,
         modifier = Modifier.clip(RoundedCornerShape(14.dp))
-            .background(if (on) Color(0xFFFFC400) else pal.panel.copy(alpha = 0.92f))
+            .background(if (on) Color(0xFFFFC400) else pal.panel)
             .border(1.dp, Color(0xFFFFC400), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
 
@@ -536,12 +592,12 @@ private fun MapChip(text: String, on: Boolean, onClick: () -> Unit) {
 private fun RoundBtn(icon: String, on: Boolean, onClick: () -> Unit) {
     val pal = LocalPal.current
     Box(
-        Modifier.size(42.dp).clip(CircleShape)
+        Modifier.size(40.dp).clip(CircleShape)
             .background(if (on) Color(0xFFFFC400) else pal.panel.copy(alpha = 0.92f))
             .border(1.dp, Color(0xFFFFC400), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(icon, fontSize = 18.sp, color = if (on) Color.Black else pal.text) }
+    ) { Text(icon, fontSize = 17.sp, color = if (on) Color.Black else pal.text) }
 }
 
 @Composable
@@ -549,13 +605,25 @@ private fun MapCard(bg: Color? = null, content: @Composable () -> Unit) {
     val pal = LocalPal.current
     Column(
         Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp))
-            .background(bg ?: pal.panel.copy(alpha = 0.95f))
+            .background(bg ?: pal.panel.copy(alpha = 0.96f))
             .border(1.dp, Color(0x66FFC400), RoundedCornerShape(12.dp)).padding(10.dp),
     ) { content() }
 }
 
 @Composable
-private fun StatusStrip(me: MyLoc?, scene: Scene, droneCount: Int, regCount: Int, zoom: Double) {
+private fun StatusLine(me: MyLoc?, scene: Scene, planeCount: Int) {
+    val pal = LocalPal.current
+    val unreg = scene.emits.count { !it.registered && it.kind == Kind.NORMAL }
+    Text(
+        (if (me != null) "%.5f, %.5f ±%.0f ม.".format(me.lat, me.lon, me.acc) else "รอพิกัด") +
+            " • เป้า ${scene.emits.size} (ไม่อยู่ในทะเบียน $unreg) • ✈ $planeCount",
+        fontSize = 11.sp, color = pal.dim, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+}
+
+@Composable
+private fun StatusStrip(me: MyLoc?, scene: Scene, droneCount: Int, regCount: Int, zoom: Double, airStatus: String) {
     val pal = LocalPal.current
     val unreg = scene.emits.count { !it.registered && it.kind == Kind.NORMAL }
     MapCard {
@@ -563,11 +631,60 @@ private fun StatusStrip(me: MyLoc?, scene: Scene, droneCount: Int, regCount: Int
             if (me != null) "พิกัด %.5f, %.5f  ±%.0f ม.".format(me.lat, me.lon, me.acc) else "พิกัด —",
             fontSize = 12.sp, color = pal.text, fontFamily = FontFamily.Monospace,
         )
+        Text("ซูม %.0f • เป้า ${scene.emits.size} • ไม่อยู่ในทะเบียน $unreg • ลงทะเบียน $regCount • โดรน $droneCount".format(zoom), fontSize = 11.sp, color = pal.dim)
+        Text("อากาศยาน: $airStatus", fontSize = 11.sp, color = pal.dim)
+        Text("แตะเป้าหรือเครื่องบินบนแผนที่เพื่อดูรายละเอียด • เดินรอบพื้นที่เพื่อให้ประมาณตำแหน่งแม่นขึ้น", fontSize = 10.sp, color = pal.dim)
+    }
+}
+
+@Composable
+private fun PlaneCard(pl: Plane, me: MyLoc?, onClose: () -> Unit) {
+    val pal = LocalPal.current
+    MapCard(if (pl.emergency) pal.danger.copy(alpha = 0.25f) else null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("✈ ${pl.label}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = pal.text)
+                Text(listOfNotNull(Air.category(pl.cat), pl.type, pl.reg, if (pl.mil) "ทหาร" else null).joinToString(" • "), fontSize = 11.sp, color = pal.dim)
+            }
+            Text("✕", fontSize = 18.sp, color = pal.dim, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
+        }
+        Air.squawkMeaning(pl.squawk)?.let { Text("⚠ รหัส $it", fontWeight = FontWeight.Bold, color = pal.danger, fontSize = 13.sp) }
+        val alt = if (pl.ground) "อยู่บนพื้น" else pl.altFt?.let { "%,d ft (%,.0f ม.)".format(it, it * 0.3048) } ?: "-"
+        val spd = pl.gsKt?.let { "%.0f kt (%.0f กม./ชม.)".format(it, it * 1.852) } ?: "-"
+        Text("ความสูง $alt • ความเร็ว $spd", fontSize = 12.sp, color = pal.text)
         Text(
-            "ซูม %.0f • เป้าบนแผนที่ ${scene.emits.size} • ไม่อยู่ในทะเบียน $unreg • ลงทะเบียน $regCount • โดรน $droneCount".format(zoom),
+            "ทิศ ${pl.track?.roundToInt() ?: "-"}°" + (pl.vRate?.let { " • อัตราไต่/ร่อน ${it} ft/นาที" } ?: "") +
+                " • SQK ${pl.squawk ?: "-"} • ICAO ${pl.hex.uppercase()}",
             fontSize = 11.sp, color = pal.dim,
         )
-        Text("แตะเป้าบนแผนที่เพื่อดูรายละเอียดหรือเริ่มล่าหา • เดินให้รอบพื้นที่เพื่อให้ประมาณตำแหน่งแม่นขึ้น", fontSize = 10.sp, color = pal.dim)
+        Text("จากเรา: ${distBearing(me, pl.lat, pl.lon)}", fontSize = 12.sp, color = pal.accent)
+        Text("สัญญาณ: ADS-B 1090 MHz (Mode S Extended Squitter) • อัปเดต ${pl.seenS.roundToInt()} วินาทีก่อน", fontSize = 10.sp, color = pal.dim)
+    }
+}
+
+@Composable
+private fun PlaneList(planes: List<Plane>, me: MyLoc?, status: String, onPick: (Plane) -> Unit) {
+    val pal = LocalPal.current
+    val list = planes.sortedWith(compareByDescending<Plane> { it.emergency }.thenBy { p -> me?.let { GeoStore.dist(it.lat, it.lon, p.lat, p.lon) } ?: 0.0 })
+    var src by remember { mutableIntStateOf(Prefs.airSource) }
+    MapCard {
+        Text(status, fontSize = 11.sp, color = pal.dim)
+        Row(Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("ออนไลน์", "เครื่องรับในหน่วย", "ปิด").forEachIndexed { i, n -> MapChip(n, src == i) { src = i; Prefs.airSource = i } }
+        }
+        if (src == 1) Text("URL: ${Prefs.airLocalUrl} (แก้ได้ในแท็บ ตั้งค่า)", fontSize = 10.sp, color = pal.dim)
+        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+            items(list, key = { it.hex }) { pl ->
+                Row(Modifier.fillMaxWidth().clickable { onPick(pl) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("✈", fontSize = 16.sp, color = if (pl.emergency) pal.danger else pal.accent)
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text(pl.label + (Air.squawkMeaning(pl.squawk)?.let { " ⚠ $it" } ?: ""), fontSize = 12.sp, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${Air.category(pl.cat)} • ${pl.type ?: ""} • " + (if (pl.ground) "บนพื้น" else "${pl.altFt ?: "-"} ft"), fontSize = 10.sp, color = pal.dim, maxLines = 1)
+                    }
+                    Text(me?.let { GeoStore.fmtDist(GeoStore.dist(it.lat, it.lon, pl.lat, pl.lon)) } ?: "", fontSize = 12.sp, color = pal.text, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
     }
 }
 
@@ -751,6 +868,7 @@ private fun Legend() {
             "◆ ส้ม / แดง" to "น่าสงสัย, อุปกรณ์ติดตาม / เข้าข่ายโดรน",
             "⊗ แดง" to "โดรนจาก Remote ID • □ ผู้บังคับ • เส้นแดง = เส้นทางบิน",
             "เส้นทางสี" to "เขียว = GNSS ดี → เหลือง → ส้ม → แดง = สงสัยถูกรบกวน",
+            "✈ สีตามความสูง" to "อากาศยาน ADS-B: ส้ม < 3,000 ft • เหลือง < 10,000 ft • ฟ้า สูงกว่า • แดง = รหัสฉุกเฉิน",
             "วงประ" to "รัศมีคลาดเคลื่อน • วงระยะ 1/2/5 กม. จากตัวเรา",
             "จุดสี (ล่าหา)" to "ความแรงที่วัดได้แต่ละจุด น้ำเงิน = อ่อน → แดง = แรง",
         ).forEach { (k, v) ->

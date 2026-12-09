@@ -576,6 +576,23 @@ fun SettingsTab() {
         Toggle("สั่นเตือน", vib) { vib = it; Prefs.alertVibrate = it }
         Toggle("หน้าจอไม่ดับขณะเปิดแอป", scr) { scr = it; Prefs.keepScreenOn = it }
 
+        Section("อากาศยาน (ADS-B)", "แสดงเครื่องบินบนแท็บแผนที่")
+        var airSrc by remember { mutableStateOf(Prefs.airSource) }
+        var airUrl by rememberSaveable { mutableStateOf(Prefs.airLocalUrl) }
+        var airR by remember { mutableFloatStateOf(Prefs.airRadiusNm.toFloat()) }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("ออนไลน์", "เครื่องรับในหน่วย", "ปิด").forEachIndexed { i, n -> Chip(n, airSrc == i) { airSrc = i; Prefs.airSource = i } }
+        }
+        Body("รัศมีค้นหา ${airR.toInt()} ไมล์ทะเล (~${(airR * 1.852f).toInt()} กม.)", size = 13)
+        Slider(airR, { airR = it; Prefs.airRadiusNm = it.toInt() }, valueRange = 5f..100f)
+        OutlinedTextField(airUrl, { airUrl = it; Prefs.airLocalUrl = it }, Modifier.fillMaxWidth(),
+            label = { Text("URL เครื่องรับในหน่วย (aircraft.json ของ readsb/dump1090/tar1090)") }, singleLine = true)
+        Body(
+            "ออนไลน์: ใช้เครือข่ายเครื่องรับ ADS-B ชุมชน (airplanes.live, สำรอง adsb.fi) สำหรับใช้งานที่ไม่ใช่เชิงพาณิชย์ • " +
+                "เครื่องรับในหน่วย: Raspberry Pi + RTL-SDR + เสา 1090 MHz รัน readsb ใช้ได้แม้ไม่มีอินเทอร์เน็ต",
+            color = pal.dim, size = 11,
+        )
+
         Section("ผู้ช่วย AI (Claude)", "คีย์ถูกเก็บในเครื่องนี้เท่านั้น")
         OutlinedTextField(key, { key = it; saved = false }, Modifier.fillMaxWidth(), label = { Text("API key (sk-ant-…)") },
             singleLine = true, visualTransformation = PasswordVisualTransformation())
