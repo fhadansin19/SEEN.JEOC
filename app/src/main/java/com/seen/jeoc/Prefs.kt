@@ -53,5 +53,9 @@ object Prefs {
     var airSource: Int get() = int("airSource", 0); set(v) = put("airSource", v)
     var airLocalUrl: String get() = str("airLocalUrl", "http://192.168.1.50:8080/data/aircraft.json"); set(v) = put("airLocalUrl", v.trim())
     var airRadiusNm: Int get() = int("airRadiusNm", 40); set(v) = put("airRadiusNm", v)
+    var mission: String get() = str("mission", "ภารกิจ-01"); set(v) = put("mission", v.trim())
+    var reporter: String get() = str("reporter", ""); set(v) = put("reporter", v.trim())
+    var place: String get() = str("place", ""); set(v) = put("place", v.trim())
+    var phraseLang: String get() = str("phraseLang", "ms"); set(v) = put("phraseLang", v)
     var speechDst: String get() = str("speechDst", "en"); set(v) = put("speechDst", v)
 }

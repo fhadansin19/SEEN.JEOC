@@ -146,7 +146,7 @@ private fun Legend(bands: List<Band>) {
 /* ---------------------------------------------------------- หน้าหลัก */
 
 @Composable
-fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
+fun LegacyMainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
     val pal = LocalPal.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val running by Hub.running.collectAsState()

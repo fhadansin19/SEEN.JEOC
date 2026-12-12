@@ -97,6 +97,7 @@ object Hub {
         wf5.update { (listOf(wifiRow(alive, Band.WIFI5, W5_FROM, W5_TO, W5_STEP)) + it).take(WF_ROWS) }
 
         alerts.value = buildAlerts(vals[Band.GNSS] ?: Float.NaN, top.size)
+        Fusion.update()
     }
 
     fun windowOf(b: Band): Long = when (b) {

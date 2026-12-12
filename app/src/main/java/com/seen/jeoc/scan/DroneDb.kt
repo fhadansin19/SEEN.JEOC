@@ -12,6 +12,13 @@ object DroneDb {
         "HOLY STONE", "HOLYSTONE", "JJRC", "MJX", "WIFI_UAV", "WIFI-UAV", "WIFIUAV", "UAV",
         "DRONE", "FPV", "E58", "E88", "4DRC", "RUKO", "FIMI", "XIAOMI_FIMI", "ZINO", "HOVERAIR",
     )
+    // อุปกรณ์ถ่ายภาพของ DJI ที่ไม่ใช่โดรน (กิมบอล กล้อง ไมค์) — ตรวจก่อนคำว่า "DJI"
+    // บทเรียนจากเหตุการณ์สกลนคร: "DJI RS5" เป็นกิมบอลกล้อง ไม่ใช่รีโมต/โดรน
+    private val accessoryPatterns = listOf(
+        "DJI RS" to "กิมบอล DJI RS", "DJI-RS" to "กิมบอล DJI RS", "RONIN" to "กิมบอล DJI Ronin",
+        "OSMO" to "กล้อง/กิมบอล DJI Osmo", "POCKET" to "กล้อง DJI Pocket", "DJI ACTION" to "กล้อง DJI Action",
+        "DJI MIC" to "ไมค์ DJI Mic", "DJI-MIC" to "ไมค์ DJI Mic", "DJI SDR" to "ระบบส่งภาพ DJI SDR",
+    )
     private val suspectPatterns = listOf("RC_", "RC-", "GIMBAL", "CAMERA-", "GOPRO", "HDZERO", "WALKSNAIL")
 
     // OUI (3 ไบต์แรกของ MAC) ของผู้ผลิตโดรน
@@ -27,9 +34,17 @@ object DroneDb {
 
     fun classify(name: String?, mac: String): Pair<Kind, String?> {
         val up = name?.uppercase().orEmpty()
+        accessoryPatterns.firstOrNull { up.contains(it.first) }?.let {
+            return Kind.NORMAL to "อุปกรณ์เสริม: ${it.second} (ไม่ใช่โดรน)"
+        }
         ouiVendor(mac)?.let { return Kind.DRONE to "OUI: $it" }
         dronePatterns.firstOrNull { up.contains(it) }?.let { return Kind.DRONE to "ชื่อตรง: $it" }
         suspectPatterns.firstOrNull { up.contains(it) }?.let { return Kind.SUSPECT to "ชื่อคล้าย: $it" }
         return Kind.NORMAL to null
+    }
+
+    fun isAccessory(name: String?): Boolean {
+        val up = name?.uppercase().orEmpty()
+        return accessoryPatterns.any { up.contains(it.first) }
     }
 }
