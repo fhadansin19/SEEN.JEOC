@@ -10,6 +10,77 @@ object Analyzer {
     data class Section(val title: String, val lines: List<String>)
     data class Report(val level: Sev, val headline: String, val sections: List<Section>, val advice: List<Pair<String, List<String>>>)
 
+    /** องค์ประกอบคลื่นหนึ่งประเภท แยกตามลักษณะการใช้งาน ไม่ใช่แค่ย่านความถี่ */
+    data class Component(
+        val icon: String,
+        val name: String,
+        val count: Int,
+        val pct: Int,          // สัดส่วนของอุปกรณ์ที่แพร่คลื่นในพื้นที่
+        val strongest: Int,    // dBm, = 1 ถ้าไม่เกี่ยวข้อง
+        val detail: String,
+        val sev: Sev,
+        val argb: Long,
+    )
+
+    /**
+     * แยกองค์ประกอบคลื่นในพื้นที่ตาม "ลักษณะการใช้งาน"
+     * (โดรน / การสื่อสาร / อุปกรณ์ส่วนตัว / อุปกรณ์ติดตาม / โครงข่ายโทรศัพท์ / นำทาง / เสียง / น่าสงสัย)
+     * สัดส่วน % คิดจากจำนวนอุปกรณ์ที่แพร่คลื่น (ไม่รวม GNSS และเสียง ซึ่งไม่ใช่อุปกรณ์ในพื้นที่)
+     */
+    fun composition(): List<Component> {
+        val all = Hub.seenEver.value.values.toList()
+        fun maxOf0(l: List<Sig>) = if (l.isEmpty()) 1 else l.maxOf { it.maxLevel }.toInt()
+
+        val drone = all.filter { it.kind == Kind.DRONE }
+        val suspect = all.filter { it.kind == Kind.SUSPECT }
+        val tracker = all.filter { it.tracker && it.kind == Kind.NORMAL }
+        val wifi = all.filter { (it.band == Band.WIFI24 || it.band == Band.WIFI5 || it.band == Band.WIFI6) && it.kind == Kind.NORMAL }
+        val personal = all.filter { it.band == Band.BLE && it.kind == Kind.NORMAL && !it.tracker }
+        val cell = all.filter { it.band == Band.CELL && it.kind == Kind.NORMAL }
+        val deviceTotal = (drone.size + suspect.size + tracker.size + wifi.size + personal.size + cell.size).coerceAtLeast(1)
+        fun pc(n: Int) = Math.round(n * 100f / deviceTotal)
+
+        val out = mutableListOf<Component>()
+        if (drone.isNotEmpty() || Hub.drones.value.isNotEmpty() || Hub.audioHum.value) {
+            val n = drone.size + Hub.drones.value.size
+            out += Component("🚁", "โดรน / รีโมตควบคุม", n, pc(drone.size),
+                maxOf0(drone),
+                buildString {
+                    append(if (Hub.drones.value.isNotEmpty()) "มี Remote ID ${Hub.drones.value.size} • " else "")
+                    append("ลิงก์ควบคุม/ส่งภาพ")
+                    if (Hub.audioHum.value) append(" • ได้ยินเสียงใบพัด ${Hub.audioPeakHz.value.toInt()} Hz")
+                },
+                Sev.HIGH, 0xFFFF4D4F)
+        }
+        if (suspect.isNotEmpty()) out += Component("⚠", "สัญญาณน่าสงสัย / ผิดปกติ", suspect.size, pc(suspect.size),
+            maxOf0(suspect), suspect.groupingBy { it.cat }.eachCount().entries.joinToString { "${it.key} ${it.value}" }, Sev.WARN, 0xFFFFB020)
+        if (tracker.isNotEmpty()) out += Component("📍", "อุปกรณ์ติดตาม", tracker.size, pc(tracker.size),
+            maxOf0(tracker), "เช่น AirTag/แท็กติดตาม • อยู่นานสุด ${(tracker.maxOf { it.seen - it.firstSeen }) / 60_000} นาที", Sev.WARN, 0xFFFF8A3D)
+        if (wifi.isNotEmpty()) out += Component("📶", "เครือข่าย Wi‑Fi (การสื่อสารข้อมูล)", wifi.size, pc(wifi.size),
+            maxOf0(wifi), "2.4GHz ${wifi.count { it.band == Band.WIFI24 }} • 5/6GHz ${wifi.count { it.band != Band.WIFI24 }} • เปิด ${wifi.count { it.security == "เปิด" }}", Sev.INFO, 0xFF29B6F6)
+        if (personal.isNotEmpty()) out += Component("🎧", "อุปกรณ์ Bluetooth ส่วนตัว", personal.size, pc(personal.size),
+            maxOf0(personal), "มือถือ/หูฟัง/อุปกรณ์สวมใส่ • MAC สุ่ม ${personal.count { it.randomMac }}", Sev.INFO, 0xFF3F51B5)
+        if (cell.isNotEmpty()) out += Component("📡", "โครงข่ายโทรศัพท์", cell.size, pc(cell.size),
+            maxOf0(cell), "ใช้อยู่: ${Hub.servingRat.value ?: "-"}" + if (cell.any { it.name.startsWith("2G") }) " • ⚠ มี 2G" else "", if (cell.any { it.name.startsWith("2G") }) Sev.WARN else Sev.INFO, 0xFFFB8C00)
+
+        // นำทางและเสียง — ไม่ใช่อุปกรณ์ในพื้นที่ จึงไม่คิดเป็นสัดส่วน (pct = -1)
+        val sats = Hub.sats.value
+        val gh = Hub.history.value[Band.GNSS].orEmpty().filter { !it.isNaN() }
+        if (sats.isNotEmpty() || gh.isNotEmpty()) {
+            val jam = Hub.gnssDrop.value
+            out += Component("🛰", "ดาวเทียมนำทาง (GNSS)", sats.size, -1,
+                if (gh.isNotEmpty()) gh.average().toInt() else 1,
+                (if (gh.isNotEmpty()) "C/N0 เฉลี่ย %.0f dB-Hz • ".format(gh.average()) else "") + (if (jam) "⚠ สงสัยถูกรบกวน" else "ปกติ"),
+                if (jam) Sev.HIGH else Sev.INFO, 0xFFAB47BC)
+        }
+        val ah = Hub.history.value[Band.AUDIO].orEmpty().filter { !it.isNaN() }
+        if (ah.isNotEmpty()) out += Component("🔊", "เสียง (อะคูสติก)", 1, -1, ah.average().toInt(),
+            "ความถี่เด่น %.0f Hz".format(Hub.audioPeakHz.value) + if (Hub.audioHum.value) " • คล้ายใบพัด" else "",
+            if (Hub.audioHum.value) Sev.WARN else Sev.INFO, 0xFFEC407A)
+
+        return out
+    }
+
     private val tf = SimpleDateFormat("HH:mm:ss", Locale.US)
     private val df = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US)
     fun time(t: Long): String = tf.format(Date(t))
@@ -166,6 +237,13 @@ object Analyzer {
     fun reportText(r: Report = build()): String = buildString {
         appendLine("รายงาน SEEN.JEOC")
         appendLine(r.headline)
+        appendLine(); appendLine("■ องค์ประกอบคลื่นในพื้นที่ (ตามลักษณะการใช้งาน)")
+        composition().forEach { c ->
+            append("${c.name}: ${c.count} รายการ")
+            if (c.pct >= 0) append(" (${c.pct}%)")
+            if (c.strongest != 1) append(" • แรงสุด ${c.strongest} ${if (c.icon == "🛰") "dB-Hz" else if (c.icon == "🔊") "dBFS" else "dBm"}")
+            appendLine(" • ${c.detail}")
+        }
         r.sections.forEach { s ->
             appendLine(); appendLine("■ ${s.title}")
             s.lines.forEach { appendLine(it) }

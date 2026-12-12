@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -217,6 +220,8 @@ fun SummaryTab() {
         }
         aiText?.let { t -> Card(pal.accent.copy(alpha = 0.1f)) { Body("🤖 AI", bold = true); Body(t, size = 13) } }
 
+        CompositionCard()
+
         rep.sections.forEach { s ->
             Section(s.title)
             Card { s.lines.forEach { Text(it, fontSize = 12.sp, color = pal.text, modifier = Modifier.padding(vertical = 1.dp)) } }
@@ -227,6 +232,60 @@ fun SummaryTab() {
             Outline {
                 Body("▸ $t", bold = true, color = pal.accent)
                 Bullets(l)
+            }
+        }
+    }
+}
+
+/** แยกองค์ประกอบคลื่นในพื้นที่ตามลักษณะการใช้งาน: แถบสัดส่วน + รายการ */
+@Composable
+fun CompositionCard() {
+    val pal = LocalPal.current
+    var comps by remember { mutableStateOf(Analyzer.composition()) }
+    LaunchedEffect(Unit) { while (true) { delay(3000); comps = Analyzer.composition() } }
+
+    Section("องค์ประกอบคลื่นในพื้นที่", "แยกตามลักษณะการใช้งาน")
+    if (comps.isEmpty()) {
+        Card { Body("ยังไม่พบคลื่น — กดสแกนเพื่อเริ่มเก็บข้อมูล", color = pal.dim, size = 12) }
+        return
+    }
+    // แถบสัดส่วน (เฉพาะอุปกรณ์ที่แพร่คลื่น pct>=0)
+    val dev = comps.filter { it.pct >= 0 && it.count > 0 }
+    if (dev.isNotEmpty()) Card {
+        Row(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(6.dp))) {
+            dev.forEach { c ->
+                Box(
+                    Modifier.weight(c.pct.coerceAtLeast(1).toFloat()).fillMaxHeight()
+                        .background(pal.of(c.argb)),
+                    contentAlignment = Alignment.Center,
+                ) { if (c.pct >= 12) Text("${c.pct}%", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold) }
+            }
+        }
+        Body("รวมอุปกรณ์ที่แพร่คลื่น ${dev.sumOf { it.count }} รายการ", color = pal.dim, size = 11)
+    }
+    comps.forEach { c ->
+        val col = pal.of(c.argb)
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+                .background(pal.panel).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                Text(c.icon, fontSize = 20.sp)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(c.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = pal.text)
+                Text(c.detail, fontSize = 11.sp, color = pal.dim, maxLines = 2)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    "${c.count}" + if (c.pct >= 0) " • ${c.pct}%" else "",
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = col,
+                )
+                if (c.strongest != 1) Text(
+                    "${c.strongest} ${if (c.icon == "🛰") "dB-Hz" else if (c.icon == "🔊") "dBFS" else "dBm"}",
+                    fontSize = 11.sp, color = pal.dim, fontFamily = FontFamily.Monospace,
+                )
             }
         }
     }
