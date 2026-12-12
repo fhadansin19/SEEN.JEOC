@@ -166,6 +166,9 @@ object IncidentReport {
                         (if (!o.hideLoc) d.lat?.let { " • โดรน %.5f, %.5f".format(it, d.lon ?: 0.0) } ?: "" else "") +
                         (if (!o.hideLoc) d.opLat?.let { " • ผู้บังคับ %.5f, %.5f".format(it, d.opLon ?: 0.0) } ?: "" else ""), 9.5f, indent = 8f)
                 }
+                if (!o.hideLoc) t.sigs.firstNotNullOfOrNull { Locator.fixes.value[it.id] }?.let { f ->
+                    p.text("ตำแหน่งแหล่งกำเนิดโดยประมาณ: %.5f, %.5f • คลาดเคลื่อน ±%.0f ม. • ${f.quality} • วิธี ${f.method}".format(f.lat, f.lon, f.radiusM), 9.5f, indent = 8f)
+                }
                 if (o.models) t.model?.let { m ->
                     p.text("ข้อมูลรุ่น: น้ำหนัก ${m.weight} • ลิงก์ ${m.link} • ย่าน ${m.bands} • Remote ID ${m.remoteId} • ระยะ ${m.range} (อ้างอิง ${m.source})", 9.5f, indent = 8f)
                 }

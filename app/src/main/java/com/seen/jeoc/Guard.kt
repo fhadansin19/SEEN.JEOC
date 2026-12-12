@@ -44,6 +44,10 @@ object Guard {
         if (enabled.value && sev != Sev.INFO) alarm(ctx, sev, title, detail)
     }
 
+    /** แจ้งเหตุจากโมดูลอื่น (เขตเฝ้าระวัง/รายการเฝ้าระวัง) */
+    fun notify(ctx: Context, sev: Sev, key: String, title: String, detail: String, cooldownMs: Long = 120_000) =
+        raise(ctx, sev, key, title, detail, cooldownMs)
+
     /** เรียกทุก 1 วินาทีหลัง Hub.tick() */
     fun check(ctx: Context) {
         val now = System.currentTimeMillis()

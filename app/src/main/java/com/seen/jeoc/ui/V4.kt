@@ -76,6 +76,7 @@ import com.seen.jeoc.Guard
 import com.seen.jeoc.Hub
 import com.seen.jeoc.IncidentReport
 import com.seen.jeoc.Kind
+import com.seen.jeoc.Locator
 import com.seen.jeoc.Prefs
 import com.seen.jeoc.R
 import com.seen.jeoc.Recorder
@@ -89,7 +90,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-const val APP_VERSION = "v4"
+const val APP_VERSION = "v4.1"
 
 /* ---------------------------------------------------------- โครงหลัก v4 */
 
@@ -376,6 +377,31 @@ fun TargetScreen(id: String, onBack: () -> Unit, onHunt: () -> Unit) {
                     Stat("ความเชื่อมั่น", t.confidence, "${t.sources} แหล่งยืนยัน", pal.accent, Modifier.weight(1f))
                     Stat("ระยะประมาณ", t.best?.let { distWord(it.level) } ?: "—", "จาก RSSI", pal.text, Modifier.weight(1f))
                     Stat("Remote ID", if (t.drone != null) "มี" else "ไม่มี", if (t.model != null) "ตามสเปก" else "ไม่พบสัญญาณ", if (t.drone != null) pal.accent else pal.warn, Modifier.weight(1f))
+                }
+            }
+            val fixes by Locator.fixes.collectAsState()
+            val watchList by Locator.watch.collectAsState()
+            val me by GeoStore.me.collectAsState()
+            val fx = t.sigs.firstNotNullOfOrNull { fixes[it.id] }
+            Card(if (fx != null) pal.accent.copy(alpha = 0.12f) else pal.panel) {
+                if (fx != null) {
+                    val m = me
+                    Text("📍 ตำแหน่งแหล่งกำเนิดโดยประมาณ", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.text)
+                    Text(
+                        (if (m != null) "ห่าง ${GeoStore.fmtDist(GeoStore.dist(m.lat, m.lon, fx.lat, fx.lon))} ทาง${GeoStore.compass(GeoStore.bearing(m.lat, m.lon, fx.lat, fx.lon))} • " else "") +
+                            "คลาดเคลื่อน ±${GeoStore.fmtDist(fx.radiusM)} • ${fx.quality}",
+                        fontSize = 12.sp, color = pal.text,
+                    )
+                    Text("วิธี: ${fx.method} • %.5f, %.5f".format(fx.lat, fx.lon), fontSize = 11.sp, color = pal.dim)
+                } else {
+                    Text("📍 ยังระบุตำแหน่งไม่ได้", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.text)
+                    Text("กด \"เริ่มล่าหา\" แล้วเดินวัด 4 จุดขึ้นไป หรือใช้ \"หมุนหาทิศ\" จาก 2 จุด", fontSize = 12.sp, color = pal.dim)
+                }
+                val watched = t.sigs.any { s -> watchList.any { it.id == s.id } }
+                Row(Modifier.padding(top = 6.dp)) {
+                    Chip(if (watched) "⭐ เฝ้าระวังอยู่ — เตือนเมื่อกลับมา" else "☆ เพิ่มเข้ารายการเฝ้าระวัง", watched) {
+                        t.sigs.firstOrNull()?.let { s -> Locator.toggleWatch(s.id, t.title) }
+                    }
                 }
             }
             Section("สัญญาณที่เชื่อมโยงเป็นเป้าเดียว", if (t.sigs.size > 1) "MAC เรียงติดกัน/ชื่อเดียวกัน = อุปกรณ์เดียวกัน" else null)

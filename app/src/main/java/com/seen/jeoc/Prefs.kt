@@ -45,6 +45,12 @@ object Prefs {
     var registry: Set<String>
         get() = sp?.getStringSet("registry", emptySet())?.toSet() ?: emptySet()
         set(v) { sp?.edit()?.putStringSet("registry", v)?.apply() }
+    var zones: Set<String>
+        get() = sp?.getStringSet("zones", emptySet())?.toSet() ?: emptySet()
+        set(v) { sp?.edit()?.putStringSet("zones", v)?.apply() }
+    var watch: Set<String>
+        get() = sp?.getStringSet("watch", emptySet())?.toSet() ?: emptySet()
+        set(v) { sp?.edit()?.putStringSet("watch", v)?.apply() }
     var registryMode: Boolean get() = bool("registryMode", false); set(v) = put("registryMode", v)
     /** 0 = ตามธีม, 1 = มาตรฐาน, 2 = กลางคืน, 3 = ยุทธวิธี (โทนอำพัน) */
     var mapStyle: Int get() = int("mapStyle", 3); set(v) = put("mapStyle", v)

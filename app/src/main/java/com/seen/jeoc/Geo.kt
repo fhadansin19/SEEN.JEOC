@@ -62,11 +62,13 @@ object GeoStore {
     fun init(ctx: Context) {
         Prefs.init(ctx)
         registry.value = Prefs.registry
+        Locator.init()
     }
 
     fun clear() {
         synchronized(lock) { samples.clear(); lastSample.clear() }
         track.value = emptyList(); droneTracks.value = emptyMap(); target.value = null
+        Locator.fixes.value = emptyMap(); Locator.fixTracks.value = emptyMap(); Locator.bearings.value = emptyMap()
         version.value++
     }
 

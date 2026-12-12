@@ -54,6 +54,7 @@ object Controller {
             while (isActive) {
                 Hub.tick()
                 runCatching { Guard.check(a) }
+                runCatching { Locator.tick(a) }
                 delay(1000)
             }
         }

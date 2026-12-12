@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -60,6 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.seen.jeoc.Air
+import com.seen.jeoc.Bearing
+import com.seen.jeoc.DfSession
+import com.seen.jeoc.Fix
+import com.seen.jeoc.Locator
+import com.seen.jeoc.Zone
 import com.seen.jeoc.Analyzer
 import com.seen.jeoc.Plane
 import com.seen.jeoc.Band
@@ -112,6 +118,9 @@ data class Scene(
     val showTrack: Boolean = true,
     val planes: List<Plane> = emptyList(),
     val planeTrails: Map<String, List<Pair<Double, Double>>> = emptyMap(),
+    val zones: List<Zone> = emptyList(),
+    val bearings: List<Bearing> = emptyList(),
+    val fixTrack: List<Fix> = emptyList(),
 )
 
 private fun Sig.isNoise() = band == Band.BLE && randomMac && !tracker && kind == Kind.NORMAL && vendor == null
@@ -132,6 +141,8 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
         .sortedByDescending { it.level }
         .take(250)
     val emits = sigs.mapNotNull { s ->
+        val f = Locator.fixes.value[s.id]
+        if (f != null) return@mapNotNull Emit(s.id, s.name, s.band, f.lat, f.lon, f.radiusM, s.level, s.kind, s.id in reg, s.tracker, f.quality + " • " + f.method, f.n)
         val e = GeoStore.estimate(s) ?: return@mapNotNull null
         Emit(s.id, s.name, s.band, e.lat, e.lon, e.radiusM, s.level, s.kind, s.id in reg, s.tracker, e.quality, e.n)
     }
@@ -147,6 +158,9 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
         rings = "rings" in layers, showTrack = "track" in layers,
         planes = if ("air" in layers) Air.planes.value else emptyList(),
         planeTrails = if ("air" in layers) Air.trails.value else emptyMap(),
+        zones = Locator.zones.value,
+        bearings = (target ?: selected)?.let { Locator.bearings.value[it] }.orEmpty(),
+        fixTrack = (target ?: selected)?.let { Locator.fixTracks.value[it] }.orEmpty(),
     )
 }
 
@@ -238,6 +252,45 @@ class SceneOverlay : Overlay() {
                 val rad = Math.toRadians((sweepDeg - 90f).toDouble() + 5.0)
                 c.drawLine(mp.x.toFloat(), mp.y.toFloat(), (mp.x + r * Math.cos(rad)).toFloat(), (mp.y + r * Math.sin(rad)).toFloat(), p)
             }
+        }
+
+        // 2.5) เขตเฝ้าระวัง
+        for (z in s.zones) {
+            val q = pt(mv, z.lat, z.lon)
+            val r = meters(mv, z.lat, z.lon, z.radiusM)
+            p.style = Paint.Style.FILL; p.color = 0x22AA00FF
+            c.drawCircle(q.x.toFloat(), q.y.toFloat(), r, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = 0xFFAA00FF.toInt(); p.pathEffect = dash
+            c.drawCircle(q.x.toFloat(), q.y.toFloat(), r, p); p.pathEffect = null
+            label(c, "เขต ${z.name}", q.x.toFloat() - r * 0.7f, q.y.toFloat() - r * 0.72f, 0xFFD500F9.toInt(), 26f)
+        }
+
+        // 2.6) เส้นทิศจากโหมดหมุนหาทิศ + จุดตัด
+        for (b in s.bearings) {
+            val o = pt(mv, b.lat, b.lon)
+            val far = 1500.0
+            val la = b.lat + GeoStore.metersToDegLat(far * Math.cos(Math.toRadians(b.deg.toDouble())))
+            val lo = b.lon + GeoStore.metersToDegLon(far * Math.sin(Math.toRadians(b.deg.toDouble())), b.lat)
+            val e = pt(mv, la, lo)
+            p.style = Paint.Style.STROKE; p.strokeWidth = if (b.spreadDb >= 6) 5f else 3f
+            p.color = if (b.spreadDb >= 6) 0xEEFFC400.toInt() else 0x88FFC400.toInt()
+            c.drawLine(o.x.toFloat(), o.y.toFloat(), e.x.toFloat(), e.y.toFloat(), p)
+            p.style = Paint.Style.FILL; c.drawCircle(o.x.toFloat(), o.y.toFloat(), 8f, p)
+        }
+        for (i in s.bearings.indices) for (j in i + 1 until s.bearings.size) {
+            val x = Locator.intersect(s.bearings[i], s.bearings[j]) ?: continue
+            val q = pt(mv, x.first, x.second)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = 0xFFFFC400.toInt()
+            c.drawLine(q.x - 12f, q.y - 12f, q.x + 12f, q.y + 12f, p); c.drawLine(q.x - 12f, q.y + 12f, q.x + 12f, q.y - 12f, p)
+        }
+
+        // 2.7) เส้นทางการเคลื่อนที่ของเป้า (จากตำแหน่งที่ระบุได้ตามเวลา)
+        if (s.fixTrack.size > 1) {
+            p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = 0xCCFF6D00.toInt(); p.pathEffect = dash
+            val path = Path()
+            s.fixTrack.forEachIndexed { i, f -> val q = pt(mv, f.lat, f.lon); if (i == 0) path.moveTo(q.x.toFloat(), q.y.toFloat()) else path.lineTo(q.x.toFloat(), q.y.toFloat()) }
+            c.drawPath(path, p); p.pathEffect = null
+            s.fixTrack.forEach { f -> val q = pt(mv, f.lat, f.lon); p.style = Paint.Style.FILL; c.drawCircle(q.x.toFloat(), q.y.toFloat(), 5f, p) }
         }
 
         // 3) โหมดล่าหา: จุดที่วัด ระบายสีตามความแรง
@@ -557,7 +610,7 @@ fun MapTab() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val unread = events.count { it.sev != Sev.INFO && System.currentTimeMillis() - it.t < 600_000 }
-                        listOf("สถานะ", "เป้า ${scene.emits.size}", "อากาศยาน ${planes.size}", "แจ้งเตือน" + if (unread > 0) " $unread" else "", "สัญลักษณ์")
+                        listOf("สถานะ", "เป้า ${scene.emits.size}", "อากาศยาน ${planes.size}", "แจ้งเตือน" + if (unread > 0) " $unread" else "", "สัญลักษณ์", "เขต/เฝ้าระวัง")
                             .forEachIndexed { i, n -> MapChip(n, open && panel == i) { if (open && panel == i) open = false else { panel = i; open = true } } }
                     }
                     if (open) when (panel) {
@@ -565,6 +618,7 @@ fun MapTab() {
                         2 -> PlaneList(planes, me, airStatus) { pl -> selected = "plane:${pl.hex}"; open = false; goTo(pl.lat, pl.lon) }
                         3 -> AlertList(events)
                         4 -> Legend()
+                        5 -> ZonePanel(center = { mapRef[0]?.mapCenter?.let { it.latitude to it.longitude } }, onGo = { la, lo -> goTo(la, lo) })
                         else -> StatusStrip(me, scene, drones.size, reg.size, mapRef[0]?.zoomLevelDouble ?: 0.0, airStatus)
                     } else StatusLine(me, scene, planes.size)
                 }
@@ -725,6 +779,11 @@ private fun TargetCard(id: String, s: Sig?, scene: Scene, me: MyLoc?, registered
 
 @Composable
 private fun HuntPanel(id: String, s: Sig?, scene: Scene, me: MyLoc?, heading: Float?) {
+    val ctx = LocalContext.current
+    val dfActive by DfSession.active.collectAsState()
+    val bearingsAll by Locator.bearings.collectAsState()
+    val watchList by Locator.watch.collectAsState()
+    if (dfActive == id) { DfPanel(id, s, heading); return }
     var beep by remember { mutableStateOf(true) }
     val samples = scene.hunt
     val e = scene.emits.firstOrNull { it.id == id } ?: s?.let { sig -> GeoStore.estimate(sig)?.let { Emit(id, sig.name, sig.band, it.lat, it.lon, it.radiusM, sig.level, sig.kind, false, sig.tracker, it.quality, it.n) } }
@@ -791,9 +850,25 @@ private fun HuntPanel(id: String, s: Sig?, scene: Scene, me: MyLoc?, heading: Fl
                 }
             }
         } else Text("เดินไปหลายทิศรอบพื้นที่ แอปจะเก็บค่าทุก 3 วินาทีแล้วประมาณตำแหน่งให้", fontSize = 11.sp, color = Color(0xFFB0BEC5))
-        Text("ตัวอย่างที่ผูกพิกัด ${samples.size} จุด (จุดสีบนแผนที่: น้ำเงิน = อ่อน → แดง = แรง)", fontSize = 10.sp, color = Color(0xFFB0BEC5))
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val g = Locator.guide(id, me)
+        Text("📍 " + g.text, fontSize = 12.sp, color = Color(0xFFFFE082), modifier = Modifier.padding(top = 4.dp))
+        val nb = bearingsAll[id].orEmpty().size
+        Text("ตัวอย่างที่ผูกพิกัด ${samples.size} จุด • เส้นทิศ $nb เส้น (จุดสี: น้ำเงิน = อ่อน → แดง = แรง)", fontSize = 10.sp, color = Color(0xFFB0BEC5))
+        if (s != null && (s.band == Band.WIFI24 || s.band == Band.WIFI5 || s.band == Band.WIFI6) && Locator.wifiThrottled(ctx)) {
+            Text(
+                "⚠ Android จำกัดสแกน Wi‑Fi 4 ครั้ง/2 นาที ทำให้ค่าอัปเดตช้า → แตะเพื่อเปิด ตัวเลือกนักพัฒนา แล้วปิด \"การควบคุมการสแกน Wi‑Fi\"",
+                fontSize = 11.sp, color = Color(0xFFFF9100),
+                modifier = Modifier.padding(top = 4.dp).clickable {
+                    runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                },
+            )
+        }
+        Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MapChip("🧭 หมุนหาทิศ", false) { DfSession.start(id) }
+            val watched = watchList.any { it.id == id }
+            MapChip(if (watched) "⭐ เฝ้าระวังอยู่" else "☆ เฝ้าระวัง", watched) { Locator.toggleWatch(id, s?.name ?: id) }
             MapChip(if (beep) "🔊 เสียงนำทาง" else "🔈 ปิดเสียง", beep) { beep = !beep }
+            if (nb > 0) MapChip("ล้างเส้นทิศ", false) { Locator.clearBearings(id) }
             MapChip("■ หยุดล่า", false) { GeoStore.target.value = null }
             MapChip(if (GeoStore.isRegistered(id)) "ลงทะเบียนแล้ว" else "＋ ลงทะเบียน", GeoStore.isRegistered(id)) { GeoStore.toggleRegistry(id) }
         }
@@ -878,5 +953,92 @@ private fun Legend() {
             }
         }
         Text("ตำแหน่งแหล่งสัญญาณเป็นค่าประมาณจากความแรง (weighted centroid) ไม่ใช่การหาทิศจริง ยิ่งเดินรอบพื้นที่ยิ่งแม่น", fontSize = 10.sp, color = pal.dim, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+
+/* ================================================================ หมุนหาทิศ */
+
+@Composable
+private fun DfPanel(id: String, s: Sig?, heading: Float?) {
+    val sectors by DfSession.sectors.collectAsState()
+    var msg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(id) { while (true) { DfSession.feed(); delay(150) } }
+    val covered = sectors.count { !it.isNaN() }
+    val vals = sectors.filter { !it.isNaN() }
+    val lo = vals.minOrNull() ?: -100f; val hi = vals.maxOrNull() ?: -40f
+    MapCard(Color(0xF0101A10)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ComposeCanvas(Modifier.size(130.dp)) {
+                val r = size.minDimension / 2
+                val cx = size.width / 2; val cy = size.height / 2
+                drawCircle(Color(0x22FFFFFF), r)
+                sectors.forEachIndexed { i, v ->
+                    val start = i * 30f - 15f - 90f
+                    val col = if (v.isNaN()) Color(0x22FFFFFF) else Color(heat(((v - lo) / (hi - lo + 0.1f)).coerceIn(0f, 1f)))
+                    drawArc(col, start, 28f, true, Offset(cx - r, cy - r), androidx.compose.ui.geometry.Size(2 * r, 2 * r))
+                }
+                drawCircle(Color(0xFF101A10), r * 0.35f)
+                heading?.let { h ->
+                    rotate(h) { drawLine(Color.White, Offset(cx, cy), Offset(cx, cy - r), strokeWidth = 5f) }
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("🧭 หมุนหาทิศ", fontSize = 13.sp, color = Color(0xFFFFC400), fontWeight = FontWeight.Bold)
+                Text(s?.name ?: id, fontSize = 13.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "ถือเครื่องแนบอก หน้าจอหันเข้าหาตัว แล้วหมุนตัวช้า ๆ 1 รอบ (~30 วินาที) ร่างกายจะบังสัญญาณด้านหลัง ทิศที่แรงสุดคือทิศของเป้า",
+                    fontSize = 11.sp, color = Color(0xFFB0BEC5),
+                )
+                Text("ครอบคลุม $covered/12 ทิศ" + (s?.let { " • ตอนนี้ ${it.level.toInt()} dBm" } ?: ""), fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                if (heading == null) Text("⚠ เครื่องนี้ไม่มีเข็มทิศ ใช้โหมดนี้ไม่ได้", fontSize = 11.sp, color = Color(0xFFFF5252))
+                msg?.let { Text(it, fontSize = 11.sp, color = Color(0xFFFF9100)) }
+            }
+        }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MapChip(if (covered >= 8) "✔ เสร็จ บันทึกเส้นทิศ" else "หมุนต่ออีก ${8 - covered} ทิศ", covered >= 8) {
+                val b = DfSession.finish()
+                msg = if (b == null) "ยังหมุนไม่ครบหรือไม่มีพิกัด GPS" else null
+            }
+            MapChip("ยกเลิก", false) { DfSession.cancel() }
+        }
+        Text("เคล็ดลับ: ทำซ้ำจากอีกจุดที่ห่างออกไป 30 ม. ขึ้นไป เส้นทิศ 2 เส้นจะตัดกันที่ตำแหน่งเป้า", fontSize = 10.sp, color = Color(0xFFB0BEC5), modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/* ================================================================ เขตเฝ้าระวัง */
+
+@Composable
+private fun ZonePanel(center: () -> Pair<Double, Double>?, onGo: (Double, Double) -> Unit) {
+    val pal = LocalPal.current
+    val zones by Locator.zones.collectAsState()
+    val watch by Locator.watch.collectAsState()
+    var r by remember { mutableIntStateOf(300) }
+    Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+        Text("เขตเฝ้าระวัง: เตือนเมื่อโดรนเข้ามาในเขต (จากตำแหน่งที่ระบุได้ หรือสัญญาณแรงขณะเราอยู่ในเขต)", fontSize = 11.sp, color = pal.dim)
+        Row(Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(100, 300, 500, 1000).forEach { v -> MapChip(if (v >= 1000) "1 กม." else "$v ม.", r == v) { r = v } }
+            MapChip("＋ สร้างเขตที่กลางแผนที่", false) {
+                center()?.let { (la, lo) -> Locator.addZone("", la, lo, r.toDouble()) }
+            }
+        }
+        zones.forEach { z ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("🟣 ${z.name} • รัศมี ${GeoStore.fmtDist(z.radiusM)}", fontSize = 12.sp, color = pal.text, modifier = Modifier.weight(1f).clickable { onGo(z.lat, z.lon) })
+                MapChip("ลบ", false) { Locator.removeZone(z.id) }
+            }
+        }
+        if (zones.isEmpty()) Text("ยังไม่มีเขต — เลื่อนแผนที่ให้จุดกลางอยู่ที่พื้นที่สำคัญ แล้วกดสร้าง", fontSize = 11.sp, color = pal.dim)
+        Spacer(Modifier.width(1.dp))
+        Text("รายการเฝ้าระวัง (${watch.size}): เตือนทันทีเมื่อเป้ากลับมาปรากฏ", fontSize = 12.sp, color = pal.text, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        watch.forEach { w ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                val live = Hub.signals.value[w.id]?.let { System.currentTimeMillis() - it.seen < Hub.windowOf(it.band) } == true
+                Text((if (live) "🔴 " else "⚪ ") + w.name, fontSize = 12.sp, color = pal.text, modifier = Modifier.weight(1f).clickable { GeoStore.target.value = w.id })
+                MapChip("เอาออก", false) { Locator.toggleWatch(w.id, w.name) }
+            }
+        }
+        if (watch.isEmpty()) Text("กด ☆ เฝ้าระวัง ในโหมดล่าหา หรือในการ์ดเป้าหมาย", fontSize = 11.sp, color = pal.dim)
     }
 }
