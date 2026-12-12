@@ -245,8 +245,9 @@ object Locator {
             val pos = ArrayList<Triple<String, String, Pair<Double, Double>>>()
             Fusion.targets.value.forEach { t ->
                 val d = t.drone
-                if (d?.lat != null && d.lon != null) pos += Triple(t.id, t.title, d.lat to d.lon)
-                else t.sigs.firstNotNullOfOrNull { out[it.id] }?.let { f -> if (f.radiusM < 300) pos += Triple(t.id, t.title, f.lat to f.lon) }
+                val dla = d?.lat; val dlo = d?.lon
+                if (dla != null && dlo != null) pos.add(Triple(t.id, t.title, dla to dlo))
+                else t.sigs.firstNotNullOfOrNull { out[it.id] }?.let { f -> if (f.radiusM < 300) pos.add(Triple(t.id, t.title, f.lat to f.lon)) }
             }
             val me = GeoStore.fresh()
             zs.forEach { z ->
