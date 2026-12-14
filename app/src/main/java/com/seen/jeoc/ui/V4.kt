@@ -91,7 +91,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-const val APP_VERSION = "v4.1"
+val APP_VERSION = "v" + com.seen.jeoc.BuildConfig.VERSION_NAME
 
 /* ---------------------------------------------------------- โครงหลัก v4 */
 
