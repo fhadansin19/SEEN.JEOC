@@ -74,9 +74,11 @@ import com.seen.jeoc.GeoStore
 import com.seen.jeoc.GnssState
 import com.seen.jeoc.Guard
 import com.seen.jeoc.Hub
+import com.seen.jeoc.Air
 import com.seen.jeoc.Interference
 import com.seen.jeoc.IncidentReport
 import com.seen.jeoc.Kind
+import com.seen.jeoc.scan.Acoustic
 import com.seen.jeoc.Locator
 import com.seen.jeoc.Prefs
 import com.seen.jeoc.R
@@ -284,6 +286,57 @@ private fun Tile(label: String, value: String, c: Color, modifier: Modifier) {
     }
 }
 
+/** แผงเซนเซอร์แบบไอคอน — ดูแวบเดียวรู้ว่าตรวจเจออะไรบ้าง แตะเพื่อไปหน้าที่เกี่ยวข้อง */
+@Composable
+private fun SensorGrid(onGo: (Int, String) -> Unit) {
+    val pal = LocalPal.current
+    val targets by Fusion.targets.collectAsState()
+    val gnss by Fusion.gnss.collectAsState()
+    val sigs by Hub.signals.collectAsState()
+    val intf by Interference.state.collectAsState()
+    val ac by Acoustic.result.collectAsState()
+    val planes by Air.planes.collectAsState()
+    val now = System.currentTimeMillis()
+
+    val w = sigs.values.count { (it.band == Band.WIFI24 || it.band == Band.WIFI5 || it.band == Band.WIFI6) && now - it.seen < 45_000 }
+    val bl = sigs.values.count { it.band == Band.BLE && now - it.seen < 8_000 }
+    val trk = sigs.values.count { it.tracker && now - it.seen < 12_000 }
+    val susp = sigs.values.count { it.kind == Kind.SUSPECT && now - it.seen < 20_000 }
+    val acDrone = ac.cls == Acoustic.Cls.SHAHED || ac.cls == Acoustic.Cls.FPV || ac.cls == Acoustic.Cls.FIXEDWING
+    val intfOn = intf.kind != Interference.Kind.NONE
+
+    data class T(val icon: String, val label: String, val value: String, val c: Color, val go: Int)
+    val tiles = listOf(
+        T("🚁", "โดรน", if (targets.isEmpty()) "0" else "${targets.size}", if (targets.isEmpty()) pal.text else pal.danger, 2),
+        T("⬡", "แอนตี้โดรน", if (intfOn) "พบ" else "ปกติ", if (intfOn) (if (intf.friendly) pal.of(0xFF3B82F6) else pal.danger) else pal.accent, 2),
+        T("✈", "อากาศยาน", "${planes.size}", if (planes.isEmpty()) pal.text else pal.of(0xFF7FB8FF), 1),
+        T("🔊", "เสียง", if (acDrone) "${ac.conf}%" else (if (ac.cls == Acoustic.Cls.SPEECH) "คน" else "ปกติ"), if (acDrone) pal.danger else pal.accent, 2),
+        T("📍", "ติดตาม", "$trk", if (trk > 0) pal.warn else pal.text, 1),
+        T("👁", "ดักฟัง", "$susp", if (susp > 0) pal.of(0xFFFFD54F) else pal.text, 1),
+        T("📶", "Wi‑Fi", "$w", pal.text, 1),
+        T("🎧", "Bluetooth", "$bl", pal.text, 1),
+        T("🛰", "GNSS", if (gnss == GnssState.UNKNOWN) "—" else gnss.th.take(6), pal.of(gnss.argb), 2),
+    )
+    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { t ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(pal.panel)
+                            .clickable { onGo(t.go, "") }.padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(t.icon, fontSize = 22.sp)
+                        Text(t.label, fontSize = 11.sp, color = pal.dim, maxLines = 1)
+                        Text(t.value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.c, maxLines = 1)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Action(label: String, icon: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val pal = LocalPal.current
@@ -324,14 +377,7 @@ fun HomeTab(onTarget: (String) -> Unit, onGo: (Int, String) -> Unit) {
         InterferenceCard()
         AcousticCard()
 
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val w = sigs.values.count { (it.band == Band.WIFI24 || it.band == Band.WIFI5 || it.band == Band.WIFI6) && now - it.seen < 45_000 }
-            val bl = sigs.values.count { it.band == Band.BLE && now - it.seen < 8_000 }
-            Tile("Wi‑Fi", "$w", pal.text, Modifier.weight(1f))
-            Tile("BLE", "$bl", pal.text, Modifier.weight(1f))
-            Tile("GNSS", if (gnss == GnssState.UNKNOWN) "—" else gnss.th.take(6), pal.of(gnss.argb), Modifier.weight(1f))
-            Tile("ไมค์", if (hum) "ใบพัด" else "ปกติ", if (hum) pal.warn else pal.accent, Modifier.weight(1f))
-        }
+        SensorGrid(onGo)
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action("สร้างรายงาน", "📄", true, Modifier.weight(1f)) { onGo(3, "") }
             Action("ล่าหา", "🎯", false, Modifier.weight(1f)) {

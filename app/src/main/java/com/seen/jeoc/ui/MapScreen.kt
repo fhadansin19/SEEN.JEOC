@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -878,32 +879,78 @@ private fun HuntPanel(id: String, s: Sig?, scene: Scene, me: MyLoc?, heading: Fl
 @Composable
 private fun TargetList(scene: Scene, sigs: Map<String, Sig>, reg: Set<String>, onPick: (String) -> Unit) {
     val pal = LocalPal.current
-    val list = scene.emits.sortedWith(compareByDescending<Emit> { it.kind.ordinal }.thenBy { it.registered }.thenByDescending { it.level })
+
+    // จัดกลุ่มเป้าตามชนิด เพื่อหาง่ายกว่าลิสต์ยาว ๆ
+    data class Grp(val key: String, val icon: String, val label: String, val threat: Boolean)
+    fun groupOf(e: Emit): Grp = when {
+        e.kind == Kind.DRONE -> Grp("drone", "🚁", "โดรน & รีโมต", true)
+        e.kind == Kind.SUSPECT -> Grp("suspect", "👁", "ต้องสงสัย / ดักฟัง", true)
+        e.tracker -> Grp("track", "📍", "อุปกรณ์ติดตาม (AirTag/แท็ก)", true)
+        e.band == Band.WIFI24 -> Grp("w24", "📶", "Wi-Fi 2.4 GHz", false)
+        e.band == Band.WIFI5 -> Grp("w5", "📶", "Wi-Fi 5 GHz", false)
+        e.band == Band.WIFI6 -> Grp("w6", "📶", "Wi-Fi 6 GHz", false)
+        e.band == Band.BLE -> Grp("ble", "🎧", "Bluetooth (หูฟัง/นาฬิกา/มือถือ)", false)
+        e.band == Band.CELL -> Grp("cell", "📡", "เซลลูลาร์", false)
+        else -> Grp("other", "•", "อื่น ๆ", false)
+    }
+    val order = listOf("drone", "suspect", "track", "w24", "w5", "w6", "ble", "cell", "other")
+    val grouped = scene.emits.groupBy { groupOf(it).key }
+    val groups = order.mapNotNull { k -> grouped[k]?.let { k to it } }
+
+    var hideCommon by rememberSaveable { mutableStateOf(false) }
+    // ค่าเริ่มต้น: กลุ่มภัยกางไว้ กลุ่มทั่วไปพับไว้
+    var collapsed by remember { mutableStateOf(setOf("w24", "w5", "w6", "ble", "cell", "other")) }
+
     MapCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("รายการเป้า ${list.size}", fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.weight(1f))
-            MapChip("ลงทะเบียนทั้งหมดที่เห็น", false) { GeoStore.registerAllVisible() }
+            Text("เป้าทั้งหมด ${scene.emits.size}", fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.weight(1f))
+            MapChip("ลงทะเบียนที่เห็น", false) { GeoStore.registerAllVisible() }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
             var mode by remember { mutableStateOf(Prefs.registryMode) }
-            Text("เตือนเมื่อพบสัญญาณไม่อยู่ในทะเบียน", fontSize = 11.sp, color = pal.dim, modifier = Modifier.weight(1f))
-            MapChip(if (mode) "เปิด" else "ปิด", mode) { mode = !mode; Prefs.registryMode = mode }
+            MapChip(if (hideCommon) "แสดงทั่วไป" else "ซ่อนทั่วไป", hideCommon) { hideCommon = !hideCommon }
             Spacer(Modifier.width(6.dp))
-            if (reg.isNotEmpty()) MapChip("ล้างทะเบียน (${reg.size})", false) { GeoStore.clearRegistry() }
+            MapChip(if (mode) "เตือนนอกทะเบียน: เปิด" else "เตือนนอกทะเบียน: ปิด", mode) { mode = !mode; Prefs.registryMode = mode }
+            Spacer(Modifier.width(6.dp))
+            if (reg.isNotEmpty()) MapChip("ล้าง (${reg.size})", false) { GeoStore.clearRegistry() }
         }
-        LazyColumn(Modifier.heightIn(max = 260.dp)) {
-            items(list, key = { it.id }) { e ->
-                val s = sigs[e.id]
-                Row(
-                    Modifier.fillMaxWidth().clickable { onPick(e.id) }.padding(vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (e.registered) pal.dim else pal.band(e.band)))
-                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                        Text((if (e.kind == Kind.DRONE) "🚁 " else "") + e.name, fontSize = 12.sp, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${e.band.th} • ${e.quality} • ±${GeoStore.fmtDist(e.radius)}" + if (e.registered) " • ทะเบียน" else "", fontSize = 10.sp, color = pal.dim, maxLines = 1)
+        LazyColumn(Modifier.heightIn(max = 300.dp)) {
+            groups.forEach { (key, items) ->
+                val g = groupOf(items.first())
+                if (hideCommon && !g.threat) return@forEach
+                val isCollapsed = key in collapsed
+                item(key = "h-$key") {
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            collapsed = if (isCollapsed) collapsed - key else collapsed + key
+                        }.padding(vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(g.icon, fontSize = 16.sp)
+                        Text(
+                            "  ${g.label}", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            color = if (g.threat) pal.of(0xFFFF6B6D) else pal.text, modifier = Modifier.weight(1f),
+                        )
+                        Text("${items.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.dim)
+                        Text(if (isCollapsed) "  ▸" else "  ▾", fontSize = 13.sp, color = pal.dim)
                     }
-                    Text("${(s?.level ?: e.level).roundToInt()}", fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = pal.text)
+                }
+                if (!isCollapsed) {
+                    val sorted = items.sortedWith(compareBy<Emit> { it.registered }.thenByDescending { it.level })
+                    items(sorted, key = { it.id }) { e ->
+                        val s = sigs[e.id]
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(e.id) }.padding(start = 10.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(if (e.registered) pal.dim else pal.band(e.band)))
+                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                Text((if (e.kind == Kind.DRONE) "🚁 " else "") + e.name, fontSize = 12.sp, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${e.band.th} • ±${GeoStore.fmtDist(e.radius)}" + if (e.registered) " • ทะเบียน" else "", fontSize = 10.sp, color = pal.dim, maxLines = 1)
+                            }
+                            Text("${(s?.level ?: e.level).roundToInt()}", fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = pal.text)
+                        }
+                    }
                 }
             }
         }
