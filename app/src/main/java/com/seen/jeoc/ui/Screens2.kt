@@ -66,6 +66,7 @@ import com.seen.jeoc.LANGS
 import com.seen.jeoc.Prefs
 import com.seen.jeoc.Recorder
 import com.seen.jeoc.Sdr
+import com.seen.jeoc.SdrWatch
 import com.seen.jeoc.scan.Acoustic
 import com.seen.jeoc.Sev
 import com.seen.jeoc.Speech
@@ -676,8 +677,27 @@ fun SdrTab() {
                 Body("สูงสุด ≈ %.3f MHz (%.0f dB)".format(f / 1e6, sw.data[pk]), color = pal.accent, size = 12)
             }
         }
+        // v5.2: เฝ้าย่านโดรนอัตโนมัติ
+        val watching by SdrWatch.active.collectAsState()
+        val watchStatus by SdrWatch.status.collectAsState()
+        val watchHits by SdrWatch.hits.collectAsState()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Section("เฝ้าย่านโดรนอัตโนมัติ", "กวาด 433/868/915 MHz วนหาลิงก์ควบคุม/เทเลเมทรี แล้วเตือนเอง")
+            Spacer(Modifier.weight(1f))
+            Chip(if (watching) "■ หยุดเฝ้า" else "▶ เริ่มเฝ้า", watching) { SdrWatch.toggle(ctx) }
+        }
+        if (watchStatus.isNotBlank()) Body(watchStatus, color = pal.accent, size = 12)
+        if (!connected) Body("ต้องเชื่อมต่อ RTL-SDR ก่อนจึงจะเฝ้าได้", color = pal.dim, size = 12)
+        watchHits.sortedByDescending { it.level }.forEach { h ->
+            Card(if (h.droneLikely) pal.danger.copy(alpha = 0.12f) else null) {
+                Body((if (h.droneLikely) "⚠ " else "• ") + "%.3f MHz".format(h.freqHz / 1e6) + " — " + h.band,
+                    bold = true, color = if (h.droneLikely) pal.danger else pal.text, size = 13)
+                Body(h.type + " • %.0f dB".format(h.level), color = pal.dim, size = 12)
+            }
+        }
         Body(
-            "หมายเหตุ: ค่าเป็น dB สัมพัทธ์ (ไม่ได้สอบเทียบ) • ELRS/LoRa เป็นแบบกระโดดความถี่ จะเห็นเป็นจุดกะพริบกระจายบน waterfall",
+            "หมายเหตุ: ค่าเป็น dB สัมพัทธ์ (ไม่ได้สอบเทียบ) • ELRS/LoRa เป็นแบบกระโดดความถี่ จะเห็นเป็นจุดกะพริบกระจายบน waterfall • " +
+                "ย่านวิดีโอ FPV และ DJI OcuSync (2.4/5.8 GHz) อยู่นอกช่วง RTL-SDR ต้องใช้ HackRF",
             color = pal.dim, size = 11,
         )
     }

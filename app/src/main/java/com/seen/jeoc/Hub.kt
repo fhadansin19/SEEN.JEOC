@@ -68,6 +68,7 @@ object Hub {
         sessionStart.value = System.currentTimeMillis()
         com.seen.jeoc.scan.Acoustic.reset()
         Interference.reset()
+        SdrWatch.reset()
         GeoStore.clear()
     }
 

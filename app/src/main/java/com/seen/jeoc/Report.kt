@@ -152,6 +152,9 @@ object IncidentReport {
                 lines += "การรบกวน: ${intf.kind.th} • ${intf.bands} • มั่นใจ ${intf.conf}%" +
                     (if (intf.friendly) " (ทำเครื่องหมายฝ่ายเรา)" else " (ไม่ทราบฝ่าย)")
             }
+            SdrWatch.hits.value.filter { it.droneLikely }.forEach { h ->
+                lines += "SDR: พบกิจกรรมย่าน ${h.band} ที่ %.3f MHz • ${h.type}".format(h.freqHz / 1e6)
+            }
             val ac = com.seen.jeoc.scan.Acoustic.result.value
             if (ac.cls == com.seen.jeoc.scan.Acoustic.Cls.SHAHED || ac.cls == com.seen.jeoc.scan.Acoustic.Cls.FPV || ac.cls == com.seen.jeoc.scan.Acoustic.Cls.FIXEDWING) {
                 lines += "เสียง: จำแนกเป็น ${ac.cls.th} • f0 ${ac.f0.toInt()} Hz • มั่นใจ ${ac.conf}% • ${ac.trend.th}" +
