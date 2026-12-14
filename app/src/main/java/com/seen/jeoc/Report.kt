@@ -147,6 +147,11 @@ object IncidentReport {
                     "Remote ID: ${t.remoteIdText} • อยู่ ${((t.lastSeen - t.firstSeen) / 60_000).coerceAtLeast(1)} นาที"
             }
             lines += "GNSS: ${Fusion.gnss.value.th} — ${Fusion.gnss.value.detail}"
+            val intf = Interference.state.value
+            if (intf.kind != Interference.Kind.NONE) {
+                lines += "การรบกวน: ${intf.kind.th} • ${intf.bands} • มั่นใจ ${intf.conf}%" +
+                    (if (intf.friendly) " (ทำเครื่องหมายฝ่ายเรา)" else " (ไม่ทราบฝ่าย)")
+            }
             val ac = com.seen.jeoc.scan.Acoustic.result.value
             if (ac.cls == com.seen.jeoc.scan.Acoustic.Cls.SHAHED || ac.cls == com.seen.jeoc.scan.Acoustic.Cls.FPV || ac.cls == com.seen.jeoc.scan.Acoustic.Cls.FIXEDWING) {
                 lines += "เสียง: จำแนกเป็น ${ac.cls.th} • f0 ${ac.f0.toInt()} Hz • มั่นใจ ${ac.conf}% • ${ac.trend.th}" +

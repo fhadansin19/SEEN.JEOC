@@ -55,6 +55,7 @@ object Controller {
                 Hub.tick()
                 runCatching { Guard.check(a) }
                 runCatching { Locator.tick(a) }
+                runCatching { Interference.tick(a) }
                 delay(1000)
             }
         }

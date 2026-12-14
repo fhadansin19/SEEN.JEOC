@@ -74,6 +74,7 @@ import com.seen.jeoc.GeoStore
 import com.seen.jeoc.GnssState
 import com.seen.jeoc.Guard
 import com.seen.jeoc.Hub
+import com.seen.jeoc.Interference
 import com.seen.jeoc.IncidentReport
 import com.seen.jeoc.Kind
 import com.seen.jeoc.Locator
@@ -320,6 +321,7 @@ fun HomeTab(onTarget: (String) -> Unit, onGo: (Int, String) -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         targets.forEach { t -> TargetRow(t) { onTarget(t.id) } }
+        InterferenceCard()
         AcousticCard()
 
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -485,7 +487,7 @@ fun DetectTab() {
                 1 -> SpectrumTab()
                 2 -> SignalsTab()
                 3 -> DroneTab()
-                4 -> Column { GnssStatusCard(); GnssTab() }
+                4 -> Column { GnssStatusCard(); InterferenceCard(); GnssTab() }
                 else -> OverviewTab()
             }
         }
@@ -509,6 +511,31 @@ fun GnssStatusCard() {
             Text(st.detail, fontSize = 11.sp, color = pal.text)
         }
         Text("${sats.count { it.cn0 > 0 }} ดวง", fontSize = 12.sp, color = pal.dim)
+    }
+}
+
+/** การ์ดแยกสัญญาณแอนตี้โดรน (Jammer/Spoofer) — v5.1 */
+@Composable
+fun InterferenceCard() {
+    val pal = LocalPal.current
+    val st by Interference.state.collectAsState()
+    if (st.kind == Interference.Kind.NONE) return
+    val edge = if (st.friendly) Color(0xFF3B82F6) else pal.of(st.kind.argb)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+            .background(pal.of(0xFFFF8A3D).copy(alpha = 0.14f))
+            .border(2.dp, edge, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("⬡", fontSize = 26.sp, color = pal.of(0xFFFF8A3D))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(st.kind.th + if (st.friendly) " • ฝ่ายเรา" else "", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = edge)
+            Text("${st.bands} • ${st.detail}", fontSize = 11.sp, color = pal.text)
+            Text("มั่นใจ ${st.conf}% • แตะปุ่มด้านขวาเพื่อระบุฝ่าย", fontSize = 10.sp, color = pal.dim)
+        }
+        Column {
+            Chip(if (st.friendly) "ฝ่ายเรา ✓" else "ฝ่ายเรา", st.friendly) { Interference.markFriendly(!st.friendly) }
+        }
     }
 }
 
