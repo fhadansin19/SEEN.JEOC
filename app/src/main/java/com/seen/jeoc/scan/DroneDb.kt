@@ -37,6 +37,8 @@ object DroneDb {
         accessoryPatterns.firstOrNull { up.contains(it.first) }?.let {
             return Kind.NORMAL to "อุปกรณ์เสริม: ${it.second} (ไม่ใช่โดรน)"
         }
+        // Remote ID ผ่าน Wi-Fi: DJI และโดรนมาตรฐานออกอากาศเป็นเครือข่ายชื่อ "RID-<ซีเรียล 20 หลัก>"
+        if (up.startsWith("RID-") || up.startsWith("RID_")) return Kind.DRONE to "Remote ID (Wi-Fi): ชื่อ $name"
         ouiVendor(mac)?.let { return Kind.DRONE to "OUI: $it" }
         dronePatterns.firstOrNull { up.contains(it) }?.let { return Kind.DRONE to "ชื่อตรง: $it" }
         suspectPatterns.firstOrNull { up.contains(it) }?.let { return Kind.SUSPECT to "ชื่อคล้าย: $it" }

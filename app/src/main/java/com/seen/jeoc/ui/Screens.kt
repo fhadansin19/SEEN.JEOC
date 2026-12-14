@@ -410,6 +410,18 @@ fun DroneTab() {
             if (other.isEmpty()) Text("ยังไม่พบ", color = pal.dim, fontSize = 13.sp)
         }
         items(other, key = { "o-" + it.id }) { SigRow(it) }
+        if (drones.isEmpty() && other.isEmpty()) item {
+            Card(pal.warn.copy(alpha = 0.12f)) {
+                Body("ℹ️ ทำไมบางโดรนจับไม่ได้บนมือถือ", bold = true, size = 13)
+                Body(
+                    "• โดรนที่ใช้ลิงก์ OcuSync (เช่น DJI Mavic 3 / Air ที่ใช้ O3/O4) ลิงก์ควบคุมเป็นคลื่นเฉพาะ ไม่ใช่ Wi-Fi/Bluetooth มือถือมองไม่เห็น ต้องใช้ RTL-SDR/HackRF\n" +
+                        "• จับได้เฉพาะโดรนที่ใช้ Wi-Fi (เช่น Neo/Tello/Mini โหมด Wi-Fi) หรือที่ออกอากาศ Remote ID\n" +
+                        "• DJI Mavic/Mini ส่ง Remote ID ผ่าน Wi-Fi Beacon (ไม่ใช่ Bluetooth) และมักเริ่มส่ง \"เมื่อติดเครื่อง/บินขึ้น\" ไม่ใช่ตอนวางเฉย ๆ บนพื้น\n" +
+                        "• ลองสั่งอาร์มมอเตอร์หรือบินขึ้น แล้วดูว่ามีเครือข่ายชื่อขึ้นต้น \"RID-\" โผล่มาไหม • ปิดการจำกัดสแกน Wi-Fi ในตัวเลือกนักพัฒนา • การรับ Remote ID แบบ Wi-Fi ขึ้นกับรุ่นมือถือด้วย",
+                    color = pal.dim, size = 12,
+                )
+            }
+        }
     }
 }
 
