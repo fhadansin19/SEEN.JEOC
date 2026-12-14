@@ -320,6 +320,7 @@ fun HomeTab(onTarget: (String) -> Unit, onGo: (Int, String) -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         targets.forEach { t -> TargetRow(t) { onTarget(t.id) } }
+        AcousticCard()
 
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val w = sigs.values.count { (it.band == Band.WIFI24 || it.band == Band.WIFI5 || it.band == Band.WIFI6) && now - it.seen < 45_000 }
@@ -476,14 +477,15 @@ fun DetectTab() {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf("สเปกตรัม", "สัญญาณ", "โดรน", "GNSS", "กราฟย่าน").forEachIndexed { i, s -> Chip(s, sub == i) { sub = i } }
+            listOf("เสียง", "สเปกตรัม", "สัญญาณ", "โดรน", "GNSS", "กราฟย่าน").forEachIndexed { i, s -> Chip(s, sub == i) { sub = i } }
         }
         Box(Modifier.weight(1f)) {
             when (sub) {
-                0 -> SpectrumTab()
-                1 -> SignalsTab()
-                2 -> DroneTab()
-                3 -> Column { GnssStatusCard(); GnssTab() }
+                0 -> AcousticTab()
+                1 -> SpectrumTab()
+                2 -> SignalsTab()
+                3 -> DroneTab()
+                4 -> Column { GnssStatusCard(); GnssTab() }
                 else -> OverviewTab()
             }
         }

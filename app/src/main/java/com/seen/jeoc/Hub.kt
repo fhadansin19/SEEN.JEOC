@@ -66,6 +66,7 @@ object Hub {
         alerts.value = emptyList(); events.value = emptyList()
         audioWaterfall.value = emptyList(); sats.value = emptyList()
         sessionStart.value = System.currentTimeMillis()
+        com.seen.jeoc.scan.Acoustic.reset()
         GeoStore.clear()
     }
 

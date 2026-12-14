@@ -12,8 +12,8 @@ android {
         applicationId = "com.seen.jeoc"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "4.2"
+        versionCode = 7
+        versionName = "5.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

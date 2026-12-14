@@ -147,7 +147,11 @@ object IncidentReport {
                     "Remote ID: ${t.remoteIdText} • อยู่ ${((t.lastSeen - t.firstSeen) / 60_000).coerceAtLeast(1)} นาที"
             }
             lines += "GNSS: ${Fusion.gnss.value.th} — ${Fusion.gnss.value.detail}"
-            if (Hub.audioHum.value) lines += "ไมโครโฟน: ได้ยินเสียงคล้ายใบพัด/มอเตอร์ต่อเนื่อง"
+            val ac = com.seen.jeoc.scan.Acoustic.result.value
+            if (ac.cls == com.seen.jeoc.scan.Acoustic.Cls.SHAHED || ac.cls == com.seen.jeoc.scan.Acoustic.Cls.FPV || ac.cls == com.seen.jeoc.scan.Acoustic.Cls.FIXEDWING) {
+                lines += "เสียง: จำแนกเป็น ${ac.cls.th} • f0 ${ac.f0.toInt()} Hz • มั่นใจ ${ac.conf}% • ${ac.trend.th}" +
+                    (if (ac.needsConfirm) " (ต้องยืนยัน)" else "")
+            } else if (Hub.audioHum.value) lines += "ไมโครโฟน: ได้ยินเสียงคล้ายใบพัด/มอเตอร์ต่อเนื่อง"
             p.box(lines, Color.rgb(232, 245, 233))
         }
 

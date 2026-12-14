@@ -111,6 +111,8 @@ class AudioScanner(private val ctx: Context) : Scanner {
                 Hub.audioLevel.value = (10 * log10(sum / N + 1e-12)).toFloat()
                 val row = bins.copyOf()
                 Hub.audioWaterfall.value = (listOf(row) + Hub.audioWaterfall.value).take(Hub.WF_ROWS)
+                // v5: จำแนกชนิดโดรนจากสเปกตรัมเชิงเส้น
+                Acoustic.analyze(db, SR, N)
             }
         } catch (e: Throwable) {
             Hub.setStatus(name, "ผิดพลาด: ${e.message}")

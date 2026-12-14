@@ -66,6 +66,7 @@ import com.seen.jeoc.LANGS
 import com.seen.jeoc.Prefs
 import com.seen.jeoc.Recorder
 import com.seen.jeoc.Sdr
+import com.seen.jeoc.scan.Acoustic
 import com.seen.jeoc.Sev
 import com.seen.jeoc.Speech
 import com.seen.jeoc.langName
@@ -348,6 +349,91 @@ fun AiTab() {
     }
 }
 
+
+/* ------------------------------------------------------------ โมดูลเสียง v5 */
+
+/** การ์ดจำแนกชนิดโดรนจากเสียง (ใช้ซ้ำได้ทั้งหน้าภาพรวมและหน้าเสียง) */
+@Composable
+fun AcousticCard(compact: Boolean = false) {
+    val pal = LocalPal.current
+    val r by Acoustic.result.collectAsState()
+    val running by Hub.running.collectAsState()
+    val c = pal.of(r.cls.argb)
+    val isDrone = r.cls == Acoustic.Cls.SHAHED || r.cls == Acoustic.Cls.FPV || r.cls == Acoustic.Cls.FIXEDWING
+    Card(if (isDrone) c.copy(alpha = 0.14f) else null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (isDrone) "🔊" else if (r.speech) "🗣" else "🎧", fontSize = 26.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.cls.th, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (isDrone) c else pal.text)
+                Text(
+                    if (!running) "กดสแกนเพื่อเริ่มฟัง"
+                    else if (isDrone) "f0 ${r.f0.toInt()} Hz • ${r.harmonics} ฮาร์มอนิก • ${r.trend.th}"
+                    else "กำลังฟัง… ยังไม่พบลายเสียงโดรน",
+                    fontSize = 12.sp, color = pal.dim,
+                )
+            }
+            if (isDrone) Column(horizontalAlignment = Alignment.End) {
+                Text("${r.conf}%", fontSize = 20.sp, fontWeight = FontWeight.Black, color = c)
+                if (r.needsConfirm) Text("ต้องยืนยัน", fontSize = 10.sp, color = pal.warn, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun AcousticTab() {
+    val pal = LocalPal.current
+    val ctx = LocalContext.current
+    val r by Acoustic.result.collectAsState()
+    val wf by Hub.audioWaterfall.collectAsState()
+    val cal by Acoustic.calibrating.collectAsState()
+    val samples by Acoustic.samples.collectAsState()
+    Scroll {
+        Section("จำแนกชนิดโดรนจากเสียง", "ฟังก่อนเห็น • จับโดรนใยแก้วที่คลื่นวิทยุมองไม่เห็นได้")
+        AcousticCard()
+
+        Card {
+            Row {
+                col("ความถี่หลัก", "${r.f0.toInt()} Hz", pal.text, Modifier.weight(1f))
+                col("ฮาร์มอนิก", "${r.harmonics}", pal.text, Modifier.weight(1f))
+                col("แนวโน้ม", r.trend.th, if (r.trend == Acoustic.Trend.CLOSING) pal.danger else pal.text, Modifier.weight(1f))
+            }
+        }
+
+        Section("สเปกตรัมน้ำตก (20 Hz – 24 kHz)", "ลายเสียงโดรน = ฮาร์มอนิกเรียงเป็นชุดคงที่")
+        Waterfall(wf, -100f, -20f, 170.dp)
+
+        Section("สอบเทียบ และ คลังเสียง")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(if (cal) "กำลังสอบเทียบ…" else "สอบเทียบเสียงพื้นหลัง", cal) { Acoustic.calibrate() }
+            Chip("บันทึก: โดรนจริง", false) { Acoustic.capture("โดรนจริง") }
+            Chip("บันทึก: เสียงรบกวน", false) { Acoustic.capture("เสียงรบกวน") }
+        }
+        Body("เก็บตัวอย่างไว้ ${samples.size} รายการ (เก็บเฉพาะสเปกตรัม ไม่เก็บเสียงพูด) ใช้สร้างฐานข้อมูลฝึกโมเดลในอนาคต", color = pal.dim, size = 12)
+        if (samples.isNotEmpty()) Chip("ส่งออกคลังเสียง (CSV)", false) {
+            runCatching {
+                val f = File(ctx.cacheDir, "acoustic_samples.csv")
+                f.writeText(Acoustic.exportCsv())
+                shareFile(ctx, f, "text/csv")
+            }
+        }
+        Body(
+            "หมายเหตุ: กฎจำแนกเป็นค่าเริ่มต้นจากหลักฟิสิกส์ของเสียง ควรสอบเทียบกับเสียงจริงของพื้นที่ " +
+                "การแยก Shahed จากมอเตอร์ไซค์ด้วยเสียงอย่างเดียวยังไม่สมบูรณ์ จึงมีสถานะ \"ต้องยืนยัน\" ช่วง 5 วินาทีแรก",
+            color = pal.dim, size = 11,
+        )
+    }
+}
+
+@Composable
+private fun col(label: String, value: String, c: Color, modifier: Modifier) {
+    val pal = LocalPal.current
+    Column(modifier) {
+        Text(label, fontSize = 11.sp, color = pal.dim)
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c)
+    }
+}
 
 /* ------------------------------------------------------------ เสียง / แปล */
 @Composable
