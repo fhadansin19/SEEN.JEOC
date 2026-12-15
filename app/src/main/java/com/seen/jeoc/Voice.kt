@@ -105,27 +105,49 @@ val LANGS = listOf(
 
 fun langName(tag: String) = LANGS.firstOrNull { it.first.startsWith(tag.substringBefore('-')) }?.second ?: tag
 
-/** แปลภาษา: ใช้ ML Kit แบบออฟไลน์ก่อน ถ้าไม่รองรับใช้ AI */
+/**
+ * แปลภาษาแบบไฮบริด (เรียงตามลำดับ):
+ *  1) ML Kit ในเครื่อง  — เร็ว ออฟไลน์ ไม่ส่งข้อมูลออก (มลายู/จีน/อังกฤษ/ไทย ฯลฯ)
+ *  2) Google Cloud      — สำหรับภาษาที่ ML Kit ไม่รองรับ (เขมร/ลาว/พม่า) ต้องมี gtKey + เน็ต
+ *  3) AI (Claude)       — สำรองสุดท้ายถ้ามีแต่ aiKey
+ */
 object Translate {
     private val cache = HashMap<String, Translator>()
 
-    suspend fun run(text: String, srcTag: String, dstTag: String): String {
+    /** ML Kit รองรับคู่ภาษานี้ในเครื่องหรือไม่ */
+    fun mlkitSupports(srcTag: String, dstTag: String): Boolean {
         val s = TranslateLanguage.fromLanguageTag(srcTag.substringBefore('-'))
         val d = TranslateLanguage.fromLanguageTag(dstTag.substringBefore('-'))
+        return s != null && d != null
+    }
+
+    suspend fun run(text: String, srcTag: String, dstTag: String): String {
+        if (text.isBlank()) return text
+        val s = TranslateLanguage.fromLanguageTag(srcTag.substringBefore('-'))
+        val d = TranslateLanguage.fromLanguageTag(dstTag.substringBefore('-'))
+        // 1) ML Kit ในเครื่อง (ออฟไลน์ ไม่ส่งข้อมูลออก)
         if (s != null && d != null) {
             if (s == d) return text
-            return try {
+            try {
                 val tr = cache.getOrPut("$s>$d") {
                     Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(s).setTargetLanguage(d).build())
                 }
                 tr.downloadModelIfNeeded().await()
-                tr.translate(text).await()
+                return tr.translate(text).await()
             } catch (e: Exception) {
-                if (Ai.hasKey()) aiTranslate(text, dstTag) else "(แปลไม่ได้: ${e.message} — ครั้งแรกต้องต่ออินเทอร์เน็ตเพื่อโหลดชุดภาษา)"
+                // ML Kit ล้มเหลว (เช่น ยังไม่โหลดชุดภาษา) → ลองคลาวด์ต่อ
+                if (Gt.hasKey()) return runCatching { Gt.translate(text, srcTag, dstTag) }
+                    .getOrElse { if (Ai.hasKey()) aiTranslate(text, dstTag) else "(แปลไม่ได้: ${it.message})" }
+                if (Ai.hasKey()) return aiTranslate(text, dstTag)
+                return "(แปลไม่ได้: ${e.message} — ครั้งแรกต้องต่ออินเทอร์เน็ตเพื่อโหลดชุดภาษา)"
             }
         }
-        return if (Ai.hasKey()) aiTranslate(text, dstTag)
-        else "(ภาษานี้แปลออฟไลน์ไม่ได้ — ใส่ API key ของ AI ในแท็บตั้งค่า)"
+        // 2) ภาษาที่ ML Kit ไม่รองรับ (เขมร/ลาว/พม่า) → Google Cloud ก่อน
+        if (Gt.hasKey()) return runCatching { Gt.translate(text, srcTag, dstTag) }
+            .getOrElse { if (Ai.hasKey()) aiTranslate(text, dstTag) else "(Google แปลไม่ได้: ${it.message})" }
+        // 3) สำรอง: AI
+        if (Ai.hasKey()) return aiTranslate(text, dstTag)
+        return "(ภาษานี้แปลในเครื่องไม่ได้ — ใส่ Google Cloud key ในแท็บ ตั้งค่า เพื่อแปล เขมร/ลาว/พม่า)"
     }
 
     private suspend fun aiTranslate(text: String, dstTag: String): String = try {

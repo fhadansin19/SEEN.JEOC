@@ -94,8 +94,13 @@ fun ConversationScreen(onPhrases: () -> Unit) {
                 Conv.listen(ctx, false)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val overlayOn by com.seen.jeoc.OverlayTx.running.collectAsState()
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("วลีสำเร็จรูป", false) { onPhrases() }
+            Chip(if (overlayOn) "ปิดกล่องลอย" else "กล่องลอย", overlayOn) {
+                com.seen.jeoc.OverlayTx.toggle(ctx)
+                if (!com.seen.jeoc.OverlayTx.canDraw(ctx)) note = "อนุญาต \"แสดงทับแอปอื่น\" ในหน้าที่เด้งขึ้น แล้วกดอีกครั้ง"
+            }
             Chip("ใส่ในรายงาน", false) { val n = Conv.logToEvents(); note = if (n > 0) "บันทึก $n ข้อความลงบันทึกเหตุการณ์แล้ว" else "ไม่มีข้อความใหม่" }
             Chip("ล้าง", false) { Conv.clear(); note = null }
         }

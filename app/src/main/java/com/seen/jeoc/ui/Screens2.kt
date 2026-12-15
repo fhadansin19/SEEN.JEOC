@@ -540,7 +540,7 @@ fun VoiceTab() {
         }
         Body(
             "การแปลออฟไลน์ใช้ Google ML Kit (ครั้งแรกต้องต่อเน็ตเพื่อโหลดชุดภาษา ~30 MB) " +
-                "ภาษาที่ ML Kit ไม่รองรับ เช่น พม่า เขมร ลาว จะใช้ AI แปล (ต้องมี API key)",
+                "ภาษาที่ ML Kit ไม่รองรับ เช่น พม่า เขมร ลาว จะใช้ Google Cloud แปล (ใส่คีย์ในแท็บ ตั้งค่า)",
             color = pal.dim, size = 11,
         )
     }
@@ -755,6 +755,38 @@ fun SettingsTab() {
         Body(
             "ออนไลน์: ใช้เครือข่ายเครื่องรับ ADS-B ชุมชน (airplanes.live, สำรอง adsb.fi) สำหรับใช้งานที่ไม่ใช่เชิงพาณิชย์ • " +
                 "เครื่องรับในหน่วย: Raspberry Pi + RTL-SDR + เสา 1090 MHz รัน readsb ใช้ได้แม้ไม่มีอินเทอร์เน็ต",
+            color = pal.dim, size = 11,
+        )
+
+        Section("แปลภาษา (Google Cloud)", "สำหรับ เขมร/ลาว/พม่า ที่แปลในเครื่องไม่ได้")
+        var gkey by rememberSaveable { mutableStateOf(Prefs.gtKey) }
+        var gsaved by remember { mutableStateOf(false) }
+        OutlinedTextField(gkey, { gkey = it; gsaved = false }, Modifier.fillMaxWidth(),
+            label = { Text("Google Cloud Translation API key") },
+            singleLine = true, visualTransformation = PasswordVisualTransformation())
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { Prefs.gtKey = gkey; gsaved = true }) { Text("บันทึก") }
+            Spacer(Modifier.width(8.dp))
+            if (gsaved) Body("บันทึกแล้ว ✓", color = pal.accent, size = 12)
+        }
+        Body(
+            "มลายู/จีน/อังกฤษ/ไทย แปลในเครื่องแบบออฟไลน์ (ML Kit) ไม่ต้องใส่คีย์ ไม่ส่งข้อมูลออก • " +
+                "เขมร/ลาว/พม่า ต้องใส่คีย์นี้และต่อเน็ต ข้อความจะถูกส่งไปเซิร์ฟเวอร์ Google เพื่อแปล\n" +
+                "วิธีสร้างคีย์: Google Cloud Console → เปิด Cloud Translation API → สร้าง API key (จำกัดสิทธิ์เฉพาะ Translation)",
+            color = pal.dim, size = 11,
+        )
+
+        Section("โหมดแปลลอยทับแอปอื่น", "กล่องแปลลอยอยู่ ใช้ได้ขณะเปิดแอปอื่น")
+        val ctxOv = LocalContext.current
+        val overlayOn by OverlayTx.running.collectAsState()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { OverlayTx.toggle(ctxOv) }) { Text(if (overlayOn) "ปิดกล่องลอย" else "เปิดกล่องลอย") }
+            Spacer(Modifier.width(8.dp))
+            if (overlayOn) Body("กำลังทำงาน ●", color = pal.accent, size = 12)
+        }
+        Body(
+            "ครั้งแรกต้องอนุญาต \"แสดงทับแอปอื่น\" ให้ SEEN.JEOC ในหน้าตั้งค่าที่เด้งขึ้น • " +
+                "ลากกล่องย้ายตำแหน่งได้ กดปุ่มไมค์เพื่อพูด แตะคำแปลเพื่อให้อ่านออกเสียง",
             color = pal.dim, size = 11,
         )
 

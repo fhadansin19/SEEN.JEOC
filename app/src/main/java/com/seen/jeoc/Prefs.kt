@@ -34,6 +34,8 @@ object Prefs {
 
     var aiKey: String get() = str("aiKey", ""); set(v) = put("aiKey", v.trim())
     var aiModel: String get() = str("aiModel", "claude-sonnet-5-5"); set(v) = put("aiModel", v.trim())
+    /** Google Cloud Translation API key — ใช้แปลภาษาที่ ML Kit ไม่รองรับ (เขมร/ลาว/พม่า) */
+    var gtKey: String get() = str("gtKey", ""); set(v) = put("gtKey", v.trim())
     var newSigDbm: Int get() = int("newSigDbm", -70); set(v) = put("newSigDbm", v)
     var trackerMin: Int get() = int("trackerMin", 10); set(v) = put("trackerMin", v)
     var alertSound: Boolean get() = bool("alertSound", true); set(v) = put("alertSound", v)
