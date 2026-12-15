@@ -104,8 +104,8 @@ class OverlayService : Service() {
             setPadding(dp(10), dp(8), dp(10), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
-                setColor(Color.parseColor("#F21A1F1C"))
-                setStroke(dp(1), Color.parseColor("#3BE57A"))
+                setColor(Color.parseColor("#F20B0D12"))
+                setStroke(dp(1), Color.parseColor("#4AA8FF"))
             }
         }
 
@@ -115,7 +115,7 @@ class OverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "แปล"; setTextColor(Color.parseColor("#3BE57A")); textSize = 13f
+            text = "แปล"; setTextColor(Color.parseColor("#4AA8FF")); textSize = 13f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         tvPair = TextView(this).apply {
@@ -123,7 +123,7 @@ class OverlayService : Service() {
             setPadding(dp(8), 0, dp(8), 0)
         }
         val swap = TextView(this).apply {
-            text = " ⇄ "; setTextColor(Color.parseColor("#3BE57A")); textSize = 15f
+            text = " ⇄ "; setTextColor(Color.parseColor("#4AA8FF")); textSize = 15f
             setPadding(dp(6), 0, dp(6), 0)
             setOnClickListener { Conv.swap(); refreshPair() }
         }
@@ -143,7 +143,7 @@ class OverlayService : Service() {
             setOnClickListener { speakLatest(top = true) }
         }
         tvUs = TextView(this).apply {
-            setTextColor(Color.parseColor("#9BE7B0")); textSize = 14f
+            setTextColor(Color.parseColor("#A9D3FF")); textSize = 14f
             setPadding(0, dp(2), 0, dp(6))
             text = "— เรา —"
             setOnClickListener { speakLatest(top = false) }

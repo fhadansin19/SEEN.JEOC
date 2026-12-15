@@ -64,6 +64,18 @@ object Prefs {
     var mission: String get() = str("mission", "ภารกิจ-01"); set(v) = put("mission", v.trim())
     var reporter: String get() = str("reporter", ""); set(v) = put("reporter", v.trim())
     var place: String get() = str("place", ""); set(v) = put("place", v.trim())
-    var phraseLang: String get() = str("phraseLang", "ms"); set(v) = put("phraseLang", v)
+    var phraseLang: String get() = str("phraseLang", "km"); set(v) = put("phraseLang", v)
     var speechDst: String get() = str("speechDst", "en"); set(v) = put("speechDst", v)
+
+    // ---- V6: ข้อมูลและความเป็นส่วนตัว / รายงาน ----
+    /** ลบข้อมูลเก่าอัตโนมัติ (วัน) — 0 = ไม่ลบ */
+    var retentionDays: Int get() = int("retentionDays", 30); set(v) = put("retentionDays", v)
+    var keepReports: Boolean get() = bool("keepReports", true); set(v) = put("keepReports", v)
+    var wipeConvOnEnd: Boolean get() = bool("wipeConvOnEnd", true); set(v) = put("wipeConvOnEnd", v)
+    var maskMacAtSave: Boolean get() = bool("maskMacAtSave", true); set(v) = put("maskMacAtSave", v)
+    var lastCleanup: Long get() = sp?.getLong("lastCleanup", 0L) ?: 0L; set(v) { sp?.edit()?.putLong("lastCleanup", v)?.apply() }
+    var unit: String get() = str("unit", ""); set(v) = put("unit", v.trim())
+    /** ชั้นความลับบนหัวรายงาน — ว่าง = ไม่ระบุ */
+    var classification: String get() = str("classification", ""); set(v) = put("classification", v)
+    var talkLang: String get() = str("talkLang", "km-KH"); set(v) = put("talkLang", v)
 }

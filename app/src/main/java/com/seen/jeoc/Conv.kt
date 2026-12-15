@@ -20,7 +20,7 @@ object Conv {
     data class Line(val t: Long, val top: Boolean, val text: String, val translated: String?, var logged: Boolean = false)
 
     val bottomLang = MutableStateFlow("th-TH")
-    val topLang = MutableStateFlow("ms-MY")
+    val topLang = MutableStateFlow("km-KH")
     val lines = MutableStateFlow<List<Line>>(emptyList())
     /** null = ไม่ฟัง, true = ฝั่งบนกำลังพูด, false = ฝั่งล่างกำลังพูด */
     val listening = MutableStateFlow<Boolean?>(null)
@@ -113,6 +113,14 @@ object Tts {
         tts = TextToSpeech(ctx.applicationContext) { ready = it == TextToSpeech.SUCCESS }
     }
 
+    /** เครื่องมีเสียงอ่านภาษานี้หรือไม่ (null = ยังไม่พร้อม) */
+    fun available(tag: String): Boolean? {
+        val t = tts ?: return null
+        if (!ready) return null
+        val r = runCatching { t.isLanguageAvailable(Locale.forLanguageTag(tag)) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        return r >= TextToSpeech.LANG_AVAILABLE
+    }
+
     /** คืนข้อความผิดพลาด หรือ null ถ้าพูดได้ */
     fun speak(text: String, tag: String): String? {
         val t = tts ?: return "ระบบอ่านออกเสียงยังไม่พร้อม"
@@ -125,43 +133,80 @@ object Tts {
     }
 }
 
-/** วลีสำเร็จรูปสำหรับเจ้าหน้าที่ — ควรให้ผู้รู้ภาษาตรวจทานก่อนใช้งานจริง */
+/** วลีสำเร็จรูปสำหรับเจ้าหน้าที่ — ใช้ได้ออฟไลน์ · ควรให้ผู้รู้ภาษาตรวจทานก่อนใช้งานจริง */
 object Phrases {
     data class P(val cat: String, val th: String, val tr: Map<String, String>)
 
-    val langs = listOf("ms" to "มลายู", "en" to "อังกฤษ", "zh" to "จีน", "vi" to "เวียดนาม")
-    val ttsTag = mapOf("ms" to "ms-MY", "en" to "en-US", "zh" to "zh-CN", "vi" to "vi-VN")
-    val cats = listOf("โดรน", "ทักทาย", "เอกสาร", "ความปลอดภัย")
+    /** ภาษาเพื่อนบ้านก่อน แล้วตามด้วยภาษาพื้นฐาน */
+    val langs = listOf("km" to "เขมร", "lo" to "ลาว", "my" to "พม่า", "ms" to "มลายู", "zh" to "จีน", "en" to "อังกฤษ", "vi" to "เวียดนาม")
+    val ttsTag = mapOf("km" to "km-KH", "lo" to "lo-LA", "my" to "my-MM", "ms" to "ms-MY", "en" to "en-US", "zh" to "zh-CN", "vi" to "vi-VN")
+    val cats = listOf("ทักทาย", "เอกสาร", "โดรน", "ความปลอดภัย")
 
-    private fun p(cat: String, th: String, ms: String, en: String, zh: String, vi: String) =
-        P(cat, th, mapOf("ms" to ms, "en" to en, "zh" to zh, "vi" to vi))
+    private fun p(cat: String, th: String, vararg tr: Pair<String, String>) = P(cat, th, tr.toMap())
 
     val all = listOf(
-        p("โดรน", "กรุณานำโดรนลงจอดตอนนี้", "Sila daratkan dron anda sekarang.", "Please land your drone now.",
-            "请现在让您的无人机降落。", "Vui lòng hạ cánh máy bay không người lái của bạn ngay bây giờ."),
-        p("โดรน", "การบินโดรนที่นี่ต้องได้รับอนุญาต", "Menerbangkan dron di sini memerlukan kebenaran.", "Flying a drone here requires permission.",
-            "在这里飞无人机需要许可。", "Bay máy bay không người lái ở đây cần có giấy phép."),
-        p("โดรน", "คุณได้รับอนุญาตให้บินแล้วหรือยัง", "Adakah anda sudah mendapat kebenaran untuk terbang?", "Do you have permission to fly?",
-            "您有飞行许可吗？", "Bạn đã có giấy phép bay chưa?"),
-        p("โดรน", "ขอดูโดรนและรีโมตหน่อยครับ", "Boleh saya lihat dron dan alat kawalan jauh anda?", "May I see your drone and remote controller?",
-            "可以让我看一下您的无人机和遥控器吗？", "Tôi có thể xem máy bay và bộ điều khiển của bạn không?"),
-        p("โดรน", "เราไม่ได้ยึดอุปกรณ์ เพียงแจ้งระเบียบ", "Kami tidak merampas peranti anda, hanya memaklumkan peraturan.",
-            "We are not seizing your device, only informing you of the rules.", "我们不会没收您的设备，只是告知相关规定。",
-            "Chúng tôi không tịch thu thiết bị của bạn, chỉ thông báo quy định."),
-        p("ทักทาย", "สวัสดีครับ ผมเป็นเจ้าหน้าที่", "Selamat sejahtera, saya pegawai bertugas.", "Hello, I am an officer on duty.",
-            "您好，我是执勤人员。", "Xin chào, tôi là nhân viên đang làm nhiệm vụ."),
-        p("ทักทาย", "คุณพูดภาษาอังกฤษได้ไหม", "Bolehkah anda bercakap bahasa Inggeris?", "Do you speak English?",
-            "您会说英语吗？", "Bạn có nói được tiếng Anh không?"),
-        p("ทักทาย", "ขอบคุณที่ให้ความร่วมมือ", "Terima kasih atas kerjasama anda.", "Thank you for your cooperation.",
-            "感谢您的配合。", "Cảm ơn sự hợp tác của bạn."),
-        p("เอกสาร", "ขอดูหนังสือเดินทางหน่อยครับ", "Boleh saya lihat pasport anda?", "May I see your passport?",
-            "可以出示一下您的护照吗？", "Tôi có thể xem hộ chiếu của bạn không?"),
-        p("เอกสาร", "คุณพักอยู่ที่ไหน", "Di manakah anda menginap?", "Where are you staying?",
-            "您住在哪里？", "Bạn đang ở đâu?"),
-        p("ความปลอดภัย", "บริเวณนี้มีประชาชน ห้ามบินเหนือศีรษะคน", "Kawasan ini ada orang ramai. Jangan terbang di atas kepala orang.",
-            "There are people in this area. Do not fly over people.", "这里有民众，请勿在人群上方飞行。",
-            "Khu vực này có người dân. Không được bay trên đầu người."),
-        p("ความปลอดภัย", "กรุณารอเจ้าหน้าที่ตำรวจสักครู่", "Sila tunggu sebentar untuk pegawai polis.", "Please wait a moment for the police officer.",
-            "请稍等警察过来。", "Vui lòng đợi cảnh sát một chút."),
+        p("ทักทาย", "สวัสดีครับ ผมเป็นเจ้าหน้าที่",
+            "km" to "សួស្តី ខ្ញុំជាមន្ត្រីបំពេញភារកិច្ច។", "lo" to "ສະບາຍດີ, ຂ້ອຍເປັນເຈົ້າໜ້າທີ່.",
+            "my" to "မင်္ဂလာပါ၊ ကျွန်တော်သည် တာဝန်ထမ်းဆောင်နေသော အရာရှိဖြစ်ပါသည်။",
+            "ms" to "Selamat sejahtera, saya pegawai bertugas.", "en" to "Hello, I am an officer on duty.",
+            "zh" to "您好，我是执勤人员。", "vi" to "Xin chào, tôi là nhân viên đang làm nhiệm vụ."),
+        p("ทักทาย", "คุณพูดภาษาอังกฤษได้ไหม",
+            "km" to "តើអ្នកនិយាយភាសាអង់គ្លេសបានទេ?", "lo" to "ທ່ານເວົ້າພາສາອັງກິດໄດ້ບໍ?",
+            "my" to "သင် အင်္ဂလိပ်လို ပြောတတ်ပါသလား။",
+            "ms" to "Bolehkah anda bercakap bahasa Inggeris?", "en" to "Do you speak English?",
+            "zh" to "您会说英语吗？", "vi" to "Bạn có nói được tiếng Anh không?"),
+        p("ทักทาย", "กรุณารอสักครู่",
+            "km" to "សូមរង់ចាំបន្តិច។", "lo" to "ກະລຸນາລໍຖ້າຈັກໜ້ອຍ.", "my" to "ခဏစောင့်ပေးပါ။",
+            "ms" to "Sila tunggu sebentar.", "en" to "Please wait a moment.", "zh" to "请稍等。", "vi" to "Vui lòng đợi một chút."),
+        p("ทักทาย", "ขอบคุณที่ให้ความร่วมมือ",
+            "km" to "អរគុណសម្រាប់ការសហការ។", "lo" to "ຂອບໃຈສຳລັບການຮ່ວມມື.",
+            "my" to "ပူးပေါင်းဆောင်ရွက်ပေးမှုအတွက် ကျေးဇူးတင်ပါသည်။",
+            "ms" to "Terima kasih atas kerjasama anda.", "en" to "Thank you for your cooperation.",
+            "zh" to "感谢您的配合。", "vi" to "Cảm ơn sự hợp tác của bạn."),
+        p("เอกสาร", "ขอดูหนังสือเดินทางหน่อยครับ",
+            "km" to "សូមបង្ហាញលិខិតឆ្លងដែនរបស់អ្នក។", "lo" to "ຂໍເບິ່ງໜັງສືຜ່ານແດນຂອງທ່ານແດ່.",
+            "my" to "သင့်နိုင်ငံကူးလက်မှတ်ကို ပြပေးပါ။",
+            "ms" to "Boleh saya lihat pasport anda?", "en" to "May I see your passport?",
+            "zh" to "可以出示一下您的护照吗？", "vi" to "Tôi có thể xem hộ chiếu của bạn không?"),
+        p("เอกสาร", "คุณพักอยู่ที่ไหน",
+            "km" to "តើអ្នកស្នាក់នៅឯណា?", "lo" to "ທ່ານພັກຢູ່ໃສ?", "my" to "သင် ဘယ်မှာ တည်းခိုနေပါသလဲ။",
+            "ms" to "Di manakah anda menginap?", "en" to "Where are you staying?",
+            "zh" to "您住在哪里？", "vi" to "Bạn đang ở đâu?"),
+        p("โดรน", "กรุณานำโดรนลงจอดตอนนี้",
+            "km" to "សូមចុះដ្រូនរបស់អ្នកឥឡូវនេះ។", "lo" to "ກະລຸນາລົງຈອດໂດຣນຂອງທ່ານດຽວນີ້.",
+            "my" to "ကျေးဇူးပြု၍ သင့်ဒရုန်းကို ယခုပဲ ဆင်းသက်ပေးပါ။",
+            "ms" to "Sila daratkan dron anda sekarang.", "en" to "Please land your drone now.",
+            "zh" to "请现在让您的无人机降落。", "vi" to "Vui lòng hạ cánh máy bay không người lái của bạn ngay bây giờ."),
+        p("โดรน", "การบินโดรนที่นี่ต้องได้รับอนุญาต",
+            "km" to "ការហោះដ្រូននៅទីនេះត្រូវមានការអនុញ្ញាត។", "lo" to "ການບິນໂດຣນຢູ່ບ່ອນນີ້ຕ້ອງໄດ້ຮັບອະນຸຍາດ.",
+            "my" to "ဤနေရာတွင် ဒရုန်းပျံသန်းရန် ခွင့်ပြုချက် လိုအပ်ပါသည်။",
+            "ms" to "Menerbangkan dron di sini memerlukan kebenaran.", "en" to "Flying a drone here requires permission.",
+            "zh" to "在这里飞无人机需要许可。", "vi" to "Bay máy bay không người lái ở đây cần có giấy phép."),
+        p("โดรน", "คุณได้รับอนุญาตให้บินแล้วหรือยัง",
+            "km" to "តើអ្នកមានការអនុញ្ញាតឱ្យហោះហើយឬនៅ?", "lo" to "ທ່ານໄດ້ຮັບອະນຸຍາດໃຫ້ບິນແລ້ວບໍ?",
+            "my" to "သင့်တွင် ပျံသန်းခွင့် ရှိပါသလား။",
+            "ms" to "Adakah anda sudah mendapat kebenaran untuk terbang?", "en" to "Do you have permission to fly?",
+            "zh" to "您有飞行许可吗？", "vi" to "Bạn đã có giấy phép bay chưa?"),
+        p("โดรน", "ขอดูโดรนและรีโมตหน่อยครับ",
+            "km" to "សូមមើលដ្រូន និងឧបករណ៍បញ្ជារបស់អ្នក។", "lo" to "ຂໍເບິ່ງໂດຣນ ແລະ ຣີໂໝດຂອງທ່ານແດ່.",
+            "my" to "သင့်ဒရုန်းနှင့် အဝေးထိန်းကို ကြည့်ပါရစေ။",
+            "ms" to "Boleh saya lihat dron dan alat kawalan jauh anda?", "en" to "May I see your drone and remote controller?",
+            "zh" to "可以让我看一下您的无人机和遥控器吗？", "vi" to "Tôi có thể xem máy bay và bộ điều khiển của bạn không?"),
+        p("โดรน", "เราไม่ได้ยึดอุปกรณ์ เพียงแจ้งระเบียบ",
+            "km" to "យើងមិនរឹបអូសឧបករណ៍របស់អ្នកទេ គ្រាន់តែជូនដំណឹងអំពីបទបញ្ញត្តិ។",
+            "lo" to "ພວກເຮົາບໍ່ໄດ້ຢຶດອຸປະກອນ ພຽງແຕ່ແຈ້ງລະບຽບເທົ່ານັ້ນ.",
+            "my" to "ကျွန်ုပ်တို့သည် ပစ္စည်းကို သိမ်းယူခြင်းမဟုတ်ပါ၊ စည်းမျဉ်းကိုသာ အသိပေးခြင်းဖြစ်ပါသည်။",
+            "ms" to "Kami tidak merampas peranti anda, hanya memaklumkan peraturan.",
+            "en" to "We are not seizing your device, only informing you of the rules.",
+            "zh" to "我们不会没收您的设备，只是告知相关规定。", "vi" to "Chúng tôi không tịch thu thiết bị của bạn, chỉ thông báo quy định."),
+        p("ความปลอดภัย", "บริเวณนี้มีประชาชน ห้ามบินเหนือศีรษะคน",
+            "km" to "តំបន់នេះមានប្រជាជន។ ហាមហោះពីលើក្បាលមនុស្ស។", "lo" to "ບໍລິເວນນີ້ມີປະຊາຊົນ. ຫ້າມບິນເທິງຫົວຄົນ.",
+            "my" to "ဤနေရာတွင် လူများရှိသည်။ လူများ၏ ခေါင်းပေါ်တွင် မပျံသန်းရ။",
+            "ms" to "Kawasan ini ada orang ramai. Jangan terbang di atas kepala orang.", "en" to "There are people in this area. Do not fly over people.",
+            "zh" to "这里有民众，请勿在人群上方飞行。", "vi" to "Khu vực này có người dân. Không được bay trên đầu người."),
+        p("ความปลอดภัย", "กรุณารอเจ้าหน้าที่ตำรวจสักครู่",
+            "km" to "សូមរង់ចាំប៉ូលិសបន្តិច។", "lo" to "ກະລຸນາລໍຖ້າເຈົ້າໜ້າທີ່ຕຳຫຼວດຈັກໜ້ອຍ.", "my" to "ရဲအရာရှိ လာသည်အထိ ခဏစောင့်ပေးပါ။",
+            "ms" to "Sila tunggu sebentar untuk pegawai polis.", "en" to "Please wait a moment for the police officer.",
+            "zh" to "请稍等警察过来。", "vi" to "Vui lòng đợi cảnh sát một chút."),
     )
 }

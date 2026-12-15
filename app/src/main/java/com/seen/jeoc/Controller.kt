@@ -82,6 +82,7 @@ object Controller {
     }
 
     fun stopService(ctx: Context) {
+        Retention.onMissionEnd()
         ctx.startService(Intent(ctx, ScanService::class.java).setAction(ScanService.ACTION_STOP))
     }
 }

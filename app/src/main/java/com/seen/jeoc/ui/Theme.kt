@@ -12,9 +12,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import com.seen.jeoc.Band
+import com.seen.jeoc.Level
 import com.seen.jeoc.Prefs
 
-/** ชุดสีของแอป ใช้ได้ทั้งโหมดสว่างและมืด */
+/**
+ * ชุดสี V6 "VIP": พื้นดำกราไฟต์ · ฟ้า = สีหลัก/ปกติ · แดง = เตือนเท่านั้น · ทองแชมเปญ = แบรนด์
+ * สีบอก "ความรุนแรง" ส่วนไอคอนบอก "ชนิด"
+ */
 data class Palette(
     val dark: Boolean,
     val bg: Color,
@@ -23,21 +27,35 @@ data class Palette(
     val text: Color,
     val dim: Color,
     val track: Color,
-    val accent: Color,
-    val danger: Color,
-    val warn: Color,
+    val accent: Color,   // ฟ้า — ปุ่มหลัก แท็บที่เลือก สถานะปกติ
+    val danger: Color,   // แดงสำหรับตัวอักษร
+    val warn: Color,     // แดงอ่อน — เฝ้าระวัง
+    val card: Color,
+    val border: Color,
+    val muted: Color,
+    val gold: Color,
+    val red: Color,      // แดงทึบสำหรับพื้น/ป้าย "เตือน"
+    val suspect: Color,  // ขาว — ต้องสงสัย
+    val royal: Color,    // น้ำเงินกลางของแถบสีธง
+    val onAccent: Color,
 )
 
 val DarkPal = Palette(
-    dark = true, bg = Color(0xFF05080C), panel = Color(0xFF0B1118), grid = Color(0x26FFFFFF),
-    text = Color(0xFFF1F5F9), dim = Color(0xFF8A99A8), track = Color(0xFF1C252E),
-    accent = Color(0xFF00E676), danger = Color(0xFFFF1744), warn = Color(0xFFFFA000),
+    dark = true, bg = Color(0xFF0B0D12), panel = Color(0xFF14171F), grid = Color(0x22FFFFFF),
+    text = Color(0xFFF5F7FA), dim = Color(0xFF9AA3B2), track = Color(0xFF1C212B),
+    accent = Color(0xFF4AA8FF), danger = Color(0xFFFF4D57), warn = Color(0xFFFF8A8F),
+    card = Color(0xFF171B24), border = Color(0xFF242A36), muted = Color(0xFF737D8E),
+    gold = Color(0xFFD4AF61), red = Color(0xFFE5141E), suspect = Color(0xFFE6EAF2),
+    royal = Color(0xFF1F4FD1), onAccent = Color(0xFF0B0D12),
 )
 
 val LightPal = Palette(
-    dark = false, bg = Color(0xFFF3F5F7), panel = Color(0xFFFFFFFF), grid = Color(0x1F000000),
-    text = Color(0xFF0E1620), dim = Color(0xFF5B6B7A), track = Color(0xFFDDE3E8),
-    accent = Color(0xFF00A152), danger = Color(0xFFD50000), warn = Color(0xFFE65100),
+    dark = false, bg = Color(0xFFF4F6FA), panel = Color(0xFFFFFFFF), grid = Color(0x1A000000),
+    text = Color(0xFF0D1B3A), dim = Color(0xFF45587F), track = Color(0xFFDDE3EE),
+    accent = Color(0xFF1F6FD1), danger = Color(0xFFC1121F), warn = Color(0xFFD64550),
+    card = Color(0xFFF7F9FC), border = Color(0xFFDCE3F0), muted = Color(0xFF6B7A99),
+    gold = Color(0xFFA9842F), red = Color(0xFFD7141E), suspect = Color(0xFF0D1B3A),
+    royal = Color(0xFF1F4FD1), onAccent = Color(0xFFFFFFFF),
 )
 
 val LocalPal = staticCompositionLocalOf { DarkPal }
@@ -46,16 +64,33 @@ val LocalPal = staticCompositionLocalOf { DarkPal }
 fun Palette.band(b: Band): Color = Color(b.argb).let { if (dark) it else lerp(it, Color.Black, 0.30f) }
 fun Palette.of(argb: Long): Color = Color(argb).let { if (dark) it else lerp(it, Color.Black, 0.20f) }
 
+/** สีพื้นของป้าย/ไอคอนตามระดับความรุนแรง */
+fun Palette.lvlFill(l: Level): Color = when (l) {
+    Level.ALERT -> red; Level.WATCH -> warn; Level.SUSPECT -> suspect; Level.INFO -> accent
+}
+
+/** สีไอคอน/ตัวอักษรที่วางบนพื้นสีระดับ */
+fun Palette.lvlOn(l: Level): Color = when (l) {
+    Level.ALERT -> Color.White
+    Level.SUSPECT -> if (dark) bg else Color.White
+    else -> if (dark) bg else Color.White
+}
+
+/** สีตัวอักษรระดับบนพื้นเข้ม */
+fun Palette.lvlText(l: Level): Color = when (l) {
+    Level.ALERT -> danger; Level.WATCH -> warn; Level.SUSPECT -> suspect; Level.INFO -> accent
+}
+
 @Composable
 fun JeocTheme(content: @Composable () -> Unit) {
     val mode by Prefs.theme.collectAsState()
     val dark = when (mode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
     val pal = if (dark) DarkPal else LightPal
     val scheme = if (dark) darkColorScheme(
-        primary = pal.accent, onPrimary = Color.Black, background = pal.bg, surface = pal.bg,
+        primary = pal.accent, onPrimary = pal.onAccent, background = pal.bg, surface = pal.bg,
         onBackground = pal.text, onSurface = pal.text, surfaceVariant = pal.panel, error = pal.danger,
     ) else lightColorScheme(
-        primary = pal.accent, onPrimary = Color.White, background = pal.bg, surface = pal.bg,
+        primary = pal.accent, onPrimary = pal.onAccent, background = pal.bg, surface = pal.bg,
         onBackground = pal.text, onSurface = pal.text, surfaceVariant = pal.panel, error = pal.danger,
     )
     CompositionLocalProvider(LocalPal provides pal) {

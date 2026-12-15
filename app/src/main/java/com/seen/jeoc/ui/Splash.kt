@@ -1,0 +1,166 @@
+package com.seen.jeoc.ui
+
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.seen.jeoc.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val SP_BG = Color(0xFF07080B)
+private val SP_GOLD = Color(0xFFD4AF61)
+private val SP_CHAMP = Color(0xFFF3E6C4)
+
+/**
+ * หน้าเปิดแอป V6 — โลโก้หน่วยปรากฏ → แสงทองกวาดผ่านตรา + คลื่นสีทองกระจาย → ชื่อแอป + แถบโหลด
+ * ยาวประมาณ 2.6 วินาที · แตะเพื่อข้าม · ถ้าเครื่องตั้ง "ปิดภาพเคลื่อนไหว" จะแสดงแบบนิ่งสั้นๆ
+ */
+@Composable
+fun SplashV6(onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val reduce = remember {
+        runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+    }
+    val logoA = remember { Animatable(if (reduce) 1f else 0f) }
+    val logoS = remember { Animatable(if (reduce) 1f else 0.9f) }
+    val glow = remember { Animatable(if (reduce) 1f else 0f) }
+    val sheen = remember { Animatable(-0.7f) }
+    val titleA = remember { Animatable(if (reduce) 1f else 0f) }
+    val bar = remember { Animatable(0f) }
+    val inf = rememberInfiniteTransition(label = "rings")
+    val ring by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "ring")
+
+    LaunchedEffect(Unit) {
+        if (reduce) { bar.animateTo(1f, tween(450)); delay(150); onDone(); return@LaunchedEffect }
+        launch { delay(100); logoA.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
+        launch { delay(100); logoS.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) }
+        launch { delay(200); glow.animateTo(1f, tween(1200)) }
+        launch { delay(750); sheen.animateTo(1.7f, tween(900, easing = FastOutSlowInEasing)) }
+        launch { delay(1200); titleA.animateTo(1f, tween(600)) }
+        delay(1400)
+        bar.animateTo(1f, tween(1200, easing = FastOutSlowInEasing))
+        delay(150)
+        onDone()
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(SP_BG)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDone() },
+    ) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(340.dp), contentAlignment = Alignment.Center) {
+                // แสงทองนุ่มๆ ด้านหลังตรา
+                Canvas(Modifier.fillMaxSize()) {
+                    val r = size.minDimension * 0.66f
+                    drawCircle(
+                        Brush.radialGradient(
+                            listOf(SP_GOLD.copy(alpha = 0.20f * glow.value), SP_GOLD.copy(alpha = 0.06f * glow.value), Color.Transparent),
+                            center = center, radius = r,
+                        ),
+                        radius = r,
+                    )
+                    // วงคลื่นสีทองกระจายออก (ล้อกับลายคลื่นวิทยุในตรา)
+                    if (!reduce && logoA.value > 0.6f) {
+                        for (k in 0 until 3) {
+                            val ph = (ring + k / 3f) % 1f
+                            val a = (if (ph < 0.15f) ph / 0.15f else 1f - (ph - 0.15f) / 0.85f) * 0.6f
+                            drawCircle(SP_GOLD.copy(alpha = a.coerceIn(0f, 1f)), radius = size.minDimension / 2 * (0.55f + 0.9f * ph), style = Stroke(1.5.dp.toPx()))
+                        }
+                    }
+                }
+                Box(
+                    Modifier.size(width = 200.dp, height = 310.dp)
+                        .graphicsLayer(alpha = logoA.value, scaleX = logoS.value, scaleY = logoS.value, compositingStrategy = CompositingStrategy.Offscreen)
+                        .blur(((1f - logoA.value) * 8f).dp)
+                        .drawWithContent {
+                            drawContent()
+                            // แสงทองกวาดผ่านตรา — วาดเฉพาะบนเนื้อภาพ (SrcAtop)
+                            val cx = size.width * sheen.value
+                            drawRect(
+                                Brush.linearGradient(
+                                    listOf(Color.Transparent, Color(0xA6FFF0C8), Color.Transparent),
+                                    start = Offset(cx - size.width * 0.32f, 0f), end = Offset(cx + size.width * 0.32f, size.height * 0.35f),
+                                ),
+                                blendMode = BlendMode.SrcAtop,
+                            )
+                        },
+                ) {
+                    Image(painterResource(R.drawable.unit_splash), contentDescription = "ตราหน่วย วิชชุพลาธิปติ", modifier = Modifier.fillMaxSize())
+                }
+            }
+            Column(Modifier.padding(top = 18.dp).graphicsLayer(alpha = titleA.value, translationY = (1f - titleA.value) * 30f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("SEEN.JEOC", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = SP_CHAMP, letterSpacing = 6.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        APP_VERSION, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SP_BG,
+                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(SP_GOLD).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Box(Modifier.padding(vertical = 11.dp).width(56.dp).height(1.dp).background(SP_GOLD.copy(alpha = 0.6f)))
+                Text("ระบบเฝ้าระวังสัญญาณ · รับสัญญาณอย่างเดียว", fontSize = 12.5.sp, color = Color(0xFF9AA3B2))
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.width(170.dp).height(2.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1E222C))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(bar.value).background(SP_GOLD))
+            }
+            Text(
+                if (bar.value < 0.5f) "กำลังเตรียมเซนเซอร์…" else "ตรวจเซนเซอร์ · Wi‑Fi  Bluetooth  GNSS  เสียง",
+                fontSize = 11.sp, color = Color(0xFF737D8E), modifier = Modifier.padding(top = 10.dp),
+            )
+            Spacer(Modifier.height(40.dp))
+            Row(Modifier.width(60.dp).height(3.dp).clip(RoundedCornerShape(2.dp))) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFE5141E)))
+                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1F4FD1)))
+                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF4AA8FF)))
+            }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}

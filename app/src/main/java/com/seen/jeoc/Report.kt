@@ -38,6 +38,9 @@ object IncidentReport {
 
     fun dir(ctx: Context): File = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Reports").apply { mkdirs() }
 
+    /** ปิดบัง MAC ทั้งหมด (ใช้กับข้อความที่จะเผยแพร่) */
+    fun scrubPublic(text: String): String = MAC.replace(text, "xx:xx:xx:xx:xx:xx")
+
     /** MAC ของเป้าหมายจะคงไว้ ส่วน MAC อื่น (อุปกรณ์บุคคลทั่วไป) ถูกปิดบัง */
     private fun scrub(text: String, keep: Set<String>, on: Boolean): String =
         if (!on) text else MAC.replace(text) { m -> if (m.value.lowercase() in keep) m.value else "xx:xx:xx:xx:xx:xx" }
@@ -66,7 +69,7 @@ object IncidentReport {
         fun finish() {
             val p = page ?: return
             val f = paint(8f, color = Color.rgb(91, 107, 122))
-            p.canvas.drawText("SEEN.JEOC • รายงานผลการตรวจจับ • ใช้ภายในหน่วย", M, H - 22f, f)
+            p.canvas.drawText("SEEN.JEOC • รายงานเหตุการณ์ • ใช้ภายในหน่วย", M, H - 22f, f)
             p.canvas.drawText("หน้า $n", W - M - 30f, H - 22f, f)
             doc.finishPage(p); page = null
         }
@@ -84,7 +87,7 @@ object IncidentReport {
             if (y > H - 120) newPage()
             y += 8f
             text(t, 14f, true, Color.rgb(11, 31, 51), after = 2f)
-            c!!.drawRect(M, y, W - M, y + 1.6f, Paint().apply { color = Color.rgb(0, 161, 82) })
+            c!!.drawRect(M, y, W - M, y + 1.6f, Paint().apply { color = Color.rgb(11, 42, 122) })
             y += 8f
         }
 
@@ -96,7 +99,7 @@ object IncidentReport {
             val h = lays.sumOf { it.height + 3 } + 16f
             if (y + h > H - 50) newPage()
             c!!.drawRect(RectF(M, y, W - M, y + h), Paint().apply { color = bg })
-            c!!.drawRect(RectF(M, y, M + 4, y + h), Paint().apply { color = Color.rgb(0, 161, 82) })
+            c!!.drawRect(RectF(M, y, M + 4, y + h), Paint().apply { color = Color.rgb(11, 42, 122) })
             var yy = y + 8f
             lays.forEach { l -> c!!.save(); c!!.translate(M + 12, yy); l.draw(c!!); c!!.restore(); yy += l.height + 3 }
             y += h + 6f
@@ -123,7 +126,7 @@ object IncidentReport {
             c.drawBitmap(bmp, null, RectF(p.M + 10, p.y + 8, p.M + 10 + w, p.y + 8 + h), null)
         }
         c.drawText("ใช้ภายในหน่วย", p.M + 64, p.y + 22, p.paint(9f, true, Color.rgb(255, 120, 120)))
-        c.drawText("รายงานผลการตรวจจับโดรนด้วยโปรแกรม SEEN.JEOC", p.M + 64, p.y + 44, p.paint(15f, true, Color.WHITE))
+        c.drawText("รายงานเหตุการณ์ด้านคลื่นแม่เหล็กไฟฟ้า — SEEN.JEOC", p.M + 64, p.y + 44, p.paint(15f, true, Color.WHITE))
         c.drawText("$mission • สร้างจากแอปอัตโนมัติ ${thaiDate(now)} ${tf(now)} น.", p.M + 64, p.y + 64, p.paint(10f, color = Color.rgb(191, 217, 204)))
         p.y += 92
 
@@ -134,12 +137,15 @@ object IncidentReport {
             "สถานที่" to place.ifBlank { "……………………" },
             if (!o.hideLoc && loc != null) "พิกัดจุดตรวจ" to "%.5f, %.5f".format(loc.lat, loc.lon) else null,
             "ผู้รายงาน" to reporter.ifBlank { "……………………" },
-            "เครื่องมือ" to "SEEN.JEOC v4 บนมือถือ Android • รับสัญญาณอย่างเดียว ไม่ส่งคลื่นรบกวน",
+            "เครื่องมือ" to "SEEN.JEOC ${BuildConfig.VERSION_NAME} บนมือถือ Android • รับสัญญาณอย่างเดียว ไม่ส่งคลื่นรบกวน",
         ).forEach { (k, v) -> p.text("$k:  $v", 10.5f, after = 1f) }
 
         if (o.summary) {
             p.heading("1. สรุปสำหรับผู้บังคับบัญชา")
-            val lines = mutableListOf("ระดับภัย: ${Fusion.threat.value.th} • ${Fusion.headline()}")
+            val lines = mutableListOf("สถานการณ์: ${MissionReport.maxLevel().th}")
+            MissionReport.sessionFindings().forEach { f ->
+                lines += "• [${f.level.th}] ${f.type.th} — ${scrub(f.sub, keep, o.hideMac)} — ${MissionReport.status(f)} (${tf(f.firstSeen).take(5)})"
+            }
             targets.forEach { t ->
                 val b = t.best
                 lines += "• ${t.title}: ความเชื่อมั่น${t.confidence} (${t.sources} แหล่งยืนยัน) • " +
@@ -160,7 +166,7 @@ object IncidentReport {
                 lines += "เสียง: จำแนกเป็น ${ac.cls.th} • f0 ${ac.f0.toInt()} Hz • มั่นใจ ${ac.conf}% • ${ac.trend.th}" +
                     (if (ac.needsConfirm) " (ต้องยืนยัน)" else "")
             } else if (Hub.audioHum.value) lines += "ไมโครโฟน: ได้ยินเสียงคล้ายใบพัด/มอเตอร์ต่อเนื่อง"
-            p.box(lines, Color.rgb(232, 245, 233))
+            p.box(lines, Color.rgb(234, 241, 252))
         }
 
         if (o.targets) {

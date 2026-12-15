@@ -11,6 +11,14 @@ import androidx.lifecycle.lifecycleScope
 import com.seen.jeoc.scan.has
 import com.seen.jeoc.ui.JeocTheme
 import com.seen.jeoc.ui.MainScreen
+import com.seen.jeoc.ui.SplashV6
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -36,12 +44,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         GeoStore.init(this)
+        runCatching { Retention.cleanup(this) }
+        val firstLaunch = savedInstanceState == null
         setContent {
             JeocTheme {
-                MainScreen(
-                    onToggle = { if (Hub.running.value) Controller.stopService(this) else startScan() },
-                    onClear = { Hub.clear() },
-                )
+                var splash by rememberSaveable { mutableStateOf(firstLaunch) }
+                Box(Modifier.fillMaxSize()) {
+                    MainScreen(
+                        onToggle = { if (Hub.running.value) Controller.stopService(this@MainActivity) else startScan() },
+                        onClear = { Hub.clear() },
+                    )
+                    if (splash) SplashV6 { splash = false }
+                }
             }
         }
         lifecycleScope.launch {

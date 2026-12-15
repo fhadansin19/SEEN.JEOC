@@ -56,7 +56,17 @@ object Hub {
     fun putDrone(d: Drone) = drones.update { it + (d.key to d) }
     fun setStatus(name: String, text: String) = status.update { it + (name to text) }
 
-    fun addEvent(sev: Sev, title: String, detail: String, key: String = title) {
+    private val MAC = Regex("(?i)\\b([0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
+
+    /** ปิดบัง MAC ของอุปกรณ์บุคคลทั่วไปตั้งแต่ตอนบันทึก (คงไว้เฉพาะสัญญาณที่เข้าข่ายภัย) */
+    fun maskMacs(text: String): String = if (!Prefs.maskMacAtSave) text else MAC.replace(text) { m ->
+        val mac = m.value.uppercase()
+        val s = signals.value["wifi-$mac"] ?: signals.value["ble-$mac"] ?: signals.value["wifi-${m.value}"] ?: signals.value["ble-${m.value}"]
+        if (s != null && s.kind != Kind.NORMAL) m.value else "xx:xx:xx:xx:xx:xx"
+    }
+
+    fun addEvent(sev: Sev, title: String, detail0: String, key: String = title) {
+        val detail = maskMacs(detail0)
         events.update { (listOf(Event(System.currentTimeMillis(), sev, title, detail, key)) + it).take(400) }
     }
 
@@ -69,6 +79,8 @@ object Hub {
         com.seen.jeoc.scan.Acoustic.reset()
         Interference.reset()
         SdrWatch.reset()
+        Sweep.reset()
+        Findings.clear()
         GeoStore.clear()
     }
 
@@ -101,6 +113,8 @@ object Hub {
 
         alerts.value = buildAlerts(vals[Band.GNSS] ?: Float.NaN, top.size)
         Fusion.update()
+        Sweep.update()
+        Findings.update()
     }
 
     fun windowOf(b: Band): Long = when (b) {
