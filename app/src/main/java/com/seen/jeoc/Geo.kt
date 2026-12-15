@@ -193,22 +193,60 @@ object GeoStore {
     /* ------------------------------------------------------------ เข็มทิศ */
     private var compassListener: SensorEventListener? = null
 
+    /** ความแม่นยำของเข็มทิศจากระบบ: 0 ไม่น่าเชื่อถือ · 1 ต่ำ · 2 กลาง · 3 สูง */
+    val compassAcc = MutableStateFlow(3)
+    /** ถือมือถือตั้ง (เล็งไปข้างหน้า) หรือวางราบ */
+    val compassUpright = MutableStateFlow(false)
+    private var sx = 0.0
+    private var sy = 0.0
+    private var decl = 0f
+    private var declAt = 0L
+
+    /**
+     * V6.1 เข็มทิศที่ถูกต้องขึ้น:
+     *  - ถือราบ: ใช้ทิศหัวเครื่อง · ถือตั้งเล็งไปข้างหน้า: remap ให้ได้ทิศที่กล้องหลังหันไป (เดิมเพี้ยน/แกว่ง)
+     *  - ชดเชยค่าเบี่ยงเบนแม่เหล็ก → ทิศเหนือจริง
+     *  - กรองแบบมุม (ไม่กระโดดที่ 0/360°)
+     *  - รายงานความแม่นยำ → แอปเตือนให้หมุนมือถือเป็นเลข 8
+     */
     fun startCompass(ctx: Context) {
         if (compassListener != null) return
         val sm = ctx.getSystemService(SensorManager::class.java) ?: return
         val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: return
-        val rot = FloatArray(9); val ori = FloatArray(3)
+        val rot = FloatArray(9); val remap = FloatArray(9); val ori = FloatArray(3)
         val l = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {
+                if (e.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
                 SensorManager.getRotationMatrixFromVector(rot, e.values)
                 SensorManager.getOrientation(rot, ori)
-                val deg = ((Math.toDegrees(ori[0].toDouble()) + 360) % 360).toFloat()
+                val pitchDeg = Math.toDegrees(ori[1].toDouble())
+                val upright = abs(pitchDeg) > 50.0
+                if (upright) {
+                    SensorManager.remapCoordinateSystem(rot, SensorManager.AXIS_X, SensorManager.AXIS_Z, remap)
+                    SensorManager.getOrientation(remap, ori)
+                }
+                if (compassUpright.value != upright) compassUpright.value = upright
+                val now = System.currentTimeMillis()
+                val m = me.value
+                if (m != null && now - declAt > 600_000) {
+                    decl = runCatching { android.hardware.GeomagneticField(m.lat.toFloat(), m.lon.toFloat(), 0f, now).declination }.getOrDefault(0f)
+                    declAt = now
+                }
+                val a = ori[0].toDouble() + Math.toRadians(decl.toDouble())
+                val k = 0.25
+                sx = sx * (1 - k) + kotlin.math.cos(a) * k
+                sy = sy * (1 - k) + kotlin.math.sin(a) * k
+                val deg = ((Math.toDegrees(kotlin.math.atan2(sy, sx)) + 360) % 360).toFloat()
                 val prev = heading.value
-                if (prev == null || abs(angleDiff(prev, deg)) > 2f) heading.value = deg
+                if (prev == null || abs(angleDiff(prev, deg)) > 1.5f) heading.value = deg
             }
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD || sensor?.type == Sensor.TYPE_ROTATION_VECTOR) compassAcc.value = accuracy
+            }
         }
         sm.registerListener(l, sensor, SensorManager.SENSOR_DELAY_UI)
+        // ฟังเซนเซอร์แม่เหล็กไว้เพื่อรับค่าความแม่นยำ (ต้องสอบเทียบหรือไม่)
+        sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let { sm.registerListener(l, it, SensorManager.SENSOR_DELAY_NORMAL) }
         compassListener = l
     }
 

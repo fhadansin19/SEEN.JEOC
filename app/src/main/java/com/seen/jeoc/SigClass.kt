@@ -1,0 +1,77 @@
+package com.seen.jeoc
+
+/**
+ * V6.1 — จัดประเภทสัญญาณ 2 ขั้น
+ *  ขั้น 1: สัญญาณนี้ "คืออะไร" (ประเภท + ความมั่นใจของการจัดประเภท)
+ *  ขั้น 2: "ต้องเฝ้าระวังไหม" (ระดับ + เหตุผลสั้นๆ ว่าทำไม)
+ * ไม่รู้ก็บอกว่า "ไม่ทราบประเภท" แทนการเดา
+ */
+enum class SigCat(val th: String) {
+    DRONE("โดรน / รีโมต"),
+    CAMERA("กล้อง / IoT"),
+    TRACKER("แท็กติดตาม"),
+    PERSONAL("อุปกรณ์ส่วนตัว"),
+    AP("จุดกระจาย Wi‑Fi / เราเตอร์"),
+    CELL("เสาสัญญาณมือถือ"),
+    UNKNOWN("ไม่ทราบประเภท"),
+}
+
+data class SigView(
+    val sig: Sig,
+    val cat: SigCat,
+    val catConf: String,   // ความมั่นใจของการจัดประเภท: สูง/กลาง/ต่ำ
+    val level: Level,
+    val why: String,       // ทำไมถึงอยู่ระดับนี้
+)
+
+object SigClass {
+    private val personalBle = Regex("หูฟัง|สุขภาพ|นาฬิกา|Apple|Samsung|Google|Windows|มือถือ|Xiaomi|Huawei|Fitbit|Garmin|Sony|Bose|JBL", RegexOption.IGNORE_CASE)
+    private val personalName = Regex("BUDS|AIRPODS|WATCH|BAND|IPHONE|GALAXY|PHONE|JBL|SONY|WH-|WF-|FREEBUDS|REDMI|OPPO|VIVO|PIXEL|POCO|REALME|ANDROIDAP|HUAWEI")
+
+    fun mac(id: String): String = id.substringAfter('-').uppercase()
+
+    /** อุปกรณ์นี้นับเป็นเป้าหมาย/ต้องสงสัยหรือไม่ (ใช้ตัดสินว่าแสดง MAC เต็มในรายงานได้) */
+    fun isTarget(v: SigView) = v.level != Level.INFO || v.cat == SigCat.DRONE || v.cat == SigCat.TRACKER
+
+    fun of(s: Sig, reg: Set<String> = GeoStore.registry.value, findings: List<Finding> = Findings.list.value): SigView {
+        val up = s.name.uppercase()
+        val wifi = s.band == Band.WIFI24 || s.band == Band.WIFI5 || s.band == Band.WIFI6
+        val (cat, conf) = when {
+            s.kind == Kind.DRONE -> SigCat.DRONE to (if (s.cat.contains("Remote ID")) "สูง" else "กลาง")
+            s.tracker -> SigCat.TRACKER to "สูง"
+            s.band == Band.CELL -> SigCat.CELL to "สูง"
+            wifi && Sweep.camName.containsMatchIn(up) -> SigCat.CAMERA to "กลาง"
+            s.cat.contains("กล้อง") || s.cat.contains("IoT") -> SigCat.CAMERA to "กลาง"
+            wifi && personalName.containsMatchIn(up) -> SigCat.PERSONAL to "กลาง"
+            wifi -> SigCat.AP to (if (s.vendor != null) "สูง" else "กลาง")
+            s.band == Band.BLE && (personalBle.containsMatchIn(s.cat) || personalName.containsMatchIn(up)) -> SigCat.PERSONAL to "กลาง"
+            s.band == Band.BLE && s.randomMac -> SigCat.PERSONAL to "ต่ำ"
+            else -> SigCat.UNKNOWN to "ต่ำ"
+        }
+        val f = findings.firstOrNull { s.id in it.sigIds }
+        val sus = Sweep.suspects.value.firstOrNull { it.id == s.id }
+        val (lvl, why) = when {
+            s.id in reg -> Level.INFO to "อยู่ในทะเบียนฝ่ายเรา/รู้จักแล้ว"
+            f != null -> f.level to f.why
+            sus != null -> Level.SUSPECT to sus.why
+            cat == SigCat.DRONE -> Level.WATCH to "ชื่อ/ผู้ผลิตตรงรูปแบบโดรน แต่ยังมีหลักฐานแหล่งเดียว"
+            cat == SigCat.TRACKER -> Level.INFO to "แท็กที่ผ่านไปมา ยังไม่ได้ตามเรามา"
+            cat == SigCat.CAMERA -> Level.INFO to "อุปกรณ์ IoT ทั่วไป ยังไม่เข้าเกณฑ์ต้องสงสัย"
+            cat == SigCat.PERSONAL -> Level.INFO to "อุปกรณ์ส่วนตัวทั่วไป"
+            cat == SigCat.AP -> Level.INFO to "จุดกระจาย Wi‑Fi ทั่วไป"
+            cat == SigCat.CELL -> Level.INFO to "เสาสัญญาณมือถือของผู้ให้บริการ"
+            else -> Level.INFO to "ยังระบุประเภทไม่ได้ — ไม่มีพฤติกรรมผิดปกติ"
+        }
+        return SigView(s, cat, conf, lvl, why)
+    }
+
+    /** สัญญาณทั้งหมดที่ยังเห็นอยู่ จัดประเภทแล้ว */
+    fun current(): List<SigView> {
+        val now = System.currentTimeMillis()
+        val reg = GeoStore.registry.value
+        val fs = Findings.list.value
+        return Hub.signals.value.values
+            .filter { now - it.seen < Hub.windowOf(it.band) * 2 }
+            .map { of(it, reg, fs) }
+    }
+}

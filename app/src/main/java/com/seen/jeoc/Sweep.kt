@@ -27,7 +27,7 @@ object Sweep {
     /** ความแรงของสัญญาณที่เลือก (ย้อนหลัง ~60 วินาที) ใช้ทำมาตรวัดใกล้–ไกล */
     val trail = MutableStateFlow<List<Float>>(emptyList())
 
-    private val camName = Regex(
+    val camName = Regex(
         "HIK|DAHUA|IPC|CAM|EZVIZ|IMOU|V380|TAPO|YI_|DVR|NVR|WYZE|YOOSEE|ICSEE|CAMHI|LOOKCAM|HDWIFI|HD-WIFI|HD_WIFI|MINIDV|SPY|P2P|JX-|BK72|ESP[-_]",
     )
     private val recName = Regex("REC|VOICE|AUDIO|RECORDER|SPY|BUG|MIC|LISTEN|DICTA")

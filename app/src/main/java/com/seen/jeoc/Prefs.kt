@@ -78,4 +78,14 @@ object Prefs {
     /** ชั้นความลับบนหัวรายงาน — ว่าง = ไม่ระบุ */
     var classification: String get() = str("classification", ""); set(v) = put("classification", v)
     var talkLang: String get() = str("talkLang", "km-KH"); set(v) = put("talkLang", v)
+
+    // ---- V6.1 ----
+    /** ผู้ใช้ยืนยันว่าอยู่บนยานพาหนะ (เสียงเครื่องยนต์ไม่นับเป็นโดรน) */
+    var onVehicle: Boolean get() = bool("onVehicle", false); set(v) = put("onVehicle", v)
+    /** จำนวนครั้งที่ผู้ใช้กด "แจ้งผิด" (ใช้ปรับเกณฑ์) */
+    var falseCount: Int get() = int("falseCount", 0); set(v) = put("falseCount", v)
+    /** สมุดจดจำอุปกรณ์ที่เคยตามมา: "id|เวลา|ป้าย" คั่นด้วย \n (สูงสุด 100) */
+    var followMem: String get() = str("followMem", ""); set(v) = put("followMem", v)
+    /** ใส่ MAC ของอุปกรณ์บุคคลทั่วไปในรายงาน (ค่าเริ่มต้นปิด — เฉพาะเป้าหมาย/ต้องสงสัย) */
+    var bystanderMac: Boolean get() = bool("bystanderMac", false); set(v) = put("bystanderMac", v)
 }

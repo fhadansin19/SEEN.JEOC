@@ -27,6 +27,7 @@ object Acoustic {
         FPV("FPV / Kamikaze", 0xFFFF8A3D),
         FIXEDWING("UAV ปีกตรึง", 0xFFFFB020),
         SPEECH("เสียงพูด/คน (ไม่แจ้งเตือน)", 0xFF5B6B7A),
+        ENGINE("เสียงเครื่องยนต์/พื้นหลัง (ไม่แจ้งเตือน)", 0xFF5B6B7A),
     }
 
     enum class Trend(val th: String) { STEADY("คงที่"), CLOSING("กำลังเข้าใกล้"), LEAVING("กำลังออกห่าง") }
@@ -50,6 +51,31 @@ object Acoustic {
     val result = MutableStateFlow(Result())
     val samples = MutableStateFlow<List<Sample>>(emptyList())
     val calibrating = MutableStateFlow(false)
+    /** เวลาล่าสุดที่ยังได้ยินเสียงคล้ายโดรนจริง (ใช้ให้รายการหมดอายุเอง) */
+    @Volatile var lastDetect = 0L
+    /** เหตุผลที่ไม่นับเป็นโดรน (แสดงในหน้าเสียง) */
+    val note = MutableStateFlow<String?>(null)
+
+    // ---- V6.1 กันแจ้งเตือนเท็จ ----
+    /** ความถี่หลักที่ผู้ใช้กด "แจ้งผิด" — ไม่นับเป็นโดรนอีกในรอบนี้ (±10%) */
+    private val suppressed = ArrayList<Float>()
+    private var pistonSince = 0L
+    private var pistonF0 = 0f
+
+    /** อยู่บนยานพาหนะ: ผู้ใช้เปิดสวิตช์ หรือ GPS บอกว่ากำลังเคลื่อนที่ ≥ 3 ม./วิ (~11 กม./ชม.) */
+    fun onVehicle(): Boolean {
+        if (com.seen.jeoc.Prefs.onVehicle) return true
+        val m = com.seen.jeoc.GeoStore.me.value ?: return false
+        return System.currentTimeMillis() - m.t < 15_000 && m.speed >= 3f
+    }
+
+    fun suppress(f0: Float) { if (f0 > 0f) synchronized(suppressed) { suppressed += f0 } }
+
+    /** หยุดสแกน: ล้างผลสด (เก็บคลังตัวอย่างไว้) */
+    fun stopReset() {
+        result.value = Result(); detectFrames = 0; f0Hist.clear(); levelHist.clear()
+        pistonSince = 0L; lastDetect = 0L; note.value = null
+    }
 
     // ---- ค่าสอบเทียบพื้นหลัง ----
     @Volatile private var background: FloatArray? = null
@@ -73,6 +99,7 @@ object Acoustic {
     fun reset() {
         result.value = Result(); samples.value = emptyList()
         background = null; f0Hist.clear(); levelHist.clear(); detectFrames = 0
+        synchronized(suppressed) { suppressed.clear() }; pistonSince = 0L; lastDetect = 0L; note.value = null
     }
 
     /** บันทึกตัวอย่างเสียงปัจจุบันลงคลัง (เก็บเฉพาะ spectrogram ไม่เก็บเสียงคนพูด) */
@@ -179,6 +206,28 @@ object Acoustic {
             cls = Cls.NONE; conf = 0
         }
 
+        // ---- V6.1 กันแจ้งเตือนเท็จ: เครื่องยนต์ของเราเอง / เสียงพื้นหลังคงที่ / ผู้ใช้แจ้งผิด ----
+        var engine = false
+        if (cls == Cls.SHAHED || cls == Cls.FIXEDWING) {
+            if (pistonSince == 0L || abs(f0 - pistonF0) > pistonF0 * 0.12f) { pistonSince = now; pistonF0 = f0 }
+        } else if (cls == Cls.NONE || cls == Cls.SPEECH) {
+            if (pistonSince != 0L && now - pistonSince > 3000) pistonSince = 0L
+        }
+        val supp = synchronized(suppressed) { suppressed.any { s -> abs(f0 - s) < s * 0.10f } }
+        if (cls == Cls.SHAHED || cls == Cls.FPV || cls == Cls.FIXEDWING) {
+            val why = when {
+                supp -> "ผู้ใช้แจ้งว่าเสียงนี้ไม่ใช่โดรน"
+                cls == Cls.SHAHED && onVehicle() -> "อยู่บนยานพาหนะ — น่าจะเป็นเสียงเครื่องยนต์ของเราเอง"
+                cls != Cls.FPV && pistonSince != 0L && now - pistonSince > 60_000 && trend == Trend.STEADY ->
+                    "เสียงเดิมดังคงที่เกิน 1 นาที — น่าจะเป็นเครื่องยนต์/เครื่องปั่นไฟ/พัดลมใกล้ตัว"
+                else -> null
+            }
+            if (why != null) { engine = true; note.value = why; cls = Cls.ENGINE; conf = 0 }
+            else note.value = null
+            // เสียงอย่างเดียวยืนยันไม่ได้ → ความมั่นใจไม่เกิน 70%
+            conf = conf.coerceAtMost(70)
+        }
+
         // ---- นับเฟรมต่อเนื่อง / ต้องยืนยันช่วงแรก ----
         val isDrone = cls == Cls.SHAHED || cls == Cls.FPV || cls == Cls.FIXEDWING
         if (isDrone) {
@@ -188,10 +237,11 @@ object Acoustic {
             detectFrames = maxOf(0, detectFrames - 3)
         }
         val sustained = detectFrames >= 12            // ~1 วินาที
-        val needsConfirm = isDrone && (now - runStart < 5000 || conf < 55)
+        val needsConfirm = isDrone  // เสียงอย่างเดียวต้องยืนยันด้วยสายตา/วิทยุเสมอ
 
         val prev = result.value
         if (isDrone && sustained) {
+            lastDetect = now
             result.value = Result(cls, conf.coerceIn(0, 99), f0, harmCount, trend, needsConfirm, false, runId)
             if (prev.cls != cls || prev.runId != runId) {
                 Hub.addEvent(
@@ -200,6 +250,8 @@ object Acoustic {
                     "f0 ${f0.toInt()} Hz • ${harmCount} ฮาร์มอนิก • มั่นใจ ${conf}% • ${trend.th}",
                 )
             }
+        } else if (engine) {
+            result.value = Result(Cls.ENGINE, 0, f0, harmCount, trend, false, false, prev.runId)
         } else if (speech) {
             result.value = Result(Cls.SPEECH, conf, f0, harmCount, trend, false, true, prev.runId)
         } else if (!isDrone && detectFrames == 0) {
@@ -223,6 +275,6 @@ object Acoustic {
     private fun score(vararg vt: Float): Int {
         var s = 0f; var i = 0
         while (i + 1 < vt.size) { s += (vt[i] / vt[i + 1]).coerceIn(0f, 1.2f) * 30f; i += 2 }
-        return (40f + s).toInt().coerceIn(0, 99)
+        return (25f + s * 0.75f).toInt().coerceIn(0, 70)
     }
 }

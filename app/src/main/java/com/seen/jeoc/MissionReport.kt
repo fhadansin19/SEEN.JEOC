@@ -22,8 +22,14 @@ data class MissionOpts(
     val actions: Boolean = true,
     val conclusion: Boolean = true,
     val conv: Boolean = false,
-    val hideLoc: Boolean = true,
-    val hideMac: Boolean = true,
+    /** ซ่อนพิกัด lat/lon (V6.1 ค่าเริ่มต้น: ใส่พิกัด) */
+    val hideLoc: Boolean = false,
+    /** ซ่อน MAC ของเป้าหมาย/อุปกรณ์ต้องสงสัย (V6.1 ค่าเริ่มต้น: ใส่ MAC) */
+    val hideMac: Boolean = false,
+    /** ใส่ MAC ของอุปกรณ์บุคคลทั่วไปในภาคผนวก (ค่าเริ่มต้นปิด) */
+    val bystanderMac: Boolean = false,
+    /** ภาคผนวก: สิ่งที่เจอทั้งหมด (สัญญาณ/อุปกรณ์ทุกตัว) */
+    val appendix: Boolean = true,
 )
 
 /**
@@ -168,7 +174,11 @@ object MissionReport {
             f.range?.let { "ระยะ $it" },
         ).joinToString(" ").let { if (it.isBlank()) f.sub else "$it จากจุดตั้ง" }
         val me = GeoStore.fresh()
-        val loc = if (!hideLoc && me != null) "\nพิกัดจุดตั้ง: %.5f, %.5f".format(me.lat, me.lon) else ""
+        val loc = if (hideLoc) "" else buildString {
+            if (f.lat != null && f.lon != null) append("\nพิกัด: %.5f, %.5f (${f.posKind ?: "จุดที่พบ"})".format(f.lat, f.lon))
+            else if (me != null) append("\nพิกัดจุดตั้ง: %.5f, %.5f".format(me.lat, me.lon))
+            if (f.macs.isNotEmpty()) append("\nMAC: " + f.macs.distinct().take(3).joinToString(", "))
+        }
         val st = if (f.type == FType.DRONE && !gone(f)) "กำลังติดตาม" else status(f)
         return "$head\n${tf(f.firstSeen).take(5)} $what (ระดับ${f.level.th})\n$where$loc\nสถานะ: $st\nผู้รายงาน: ${reporter.ifBlank { "[ยศ ชื่อ]" }}"
     }
@@ -182,6 +192,10 @@ object MissionReport {
 
     private fun lay(t: String, p: TextPaint, w: Float, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): StaticLayout =
         StaticLayout.Builder.obtain(t, 0, t.length, p, w.toInt().coerceAtLeast(10)).setAlignment(align).setLineSpacing(1.5f, 1f).build()
+
+    private fun lay1(t: String, p: TextPaint, w: Float): StaticLayout =
+        StaticLayout.Builder.obtain(t, 0, t.length, p, w.toInt().coerceAtLeast(10)).setMaxLines(1)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END).build()
 
     private fun Canvas.draw(l: StaticLayout, x: Float, y: Float) { save(); translate(x, y); l.draw(this); restore() }
 
@@ -294,10 +308,10 @@ object MissionReport {
         // ---------- ตารางสิ่งที่ตรวจพบ ----------
         if (o.table) {
             c.drawText("${secNo++}. สิ่งที่ตรวจพบ", M, y + 11, paint(11f, true)); y += 18
-            val pct = floatArrayOf(0.11f, 0.21f, 0.14f, 0.40f, 0.14f)
-            val xs = FloatArray(6).also { a -> a[0] = M; for (i in 0 until 5) a[i + 1] = a[i] + CW * pct[i] }
-            val hp = paint(9.5f, true, NAVY); val cp = paint(9.5f)
-            val head = listOf("เวลา", "ชนิด", "ความรุนแรง", "รายละเอียด", "สถานะ")
+            val pct = floatArrayOf(0.085f, 0.17f, 0.125f, 0.28f, 0.225f, 0.115f)
+            val xs = FloatArray(7).also { a -> a[0] = M; for (i in 0 until 6) a[i + 1] = a[i] + CW * pct[i] }
+            val hp = paint(9.5f, true, NAVY); val cp = paint(9.5f); val mp = paint(8f, color = GREY)
+            val head = listOf("เวลา", "ชนิด", "ความรุนแรง", "รายละเอียด", "พิกัด / MAC", "สถานะ")
             val headH = 20f
             val top = y
             c.drawRect(M, y, W - M, y + headH, fill(TINT))
@@ -310,12 +324,17 @@ object MissionReport {
                 var shown = 0
                 for ((i, f) in fs.withIndex()) {
                     val detail = if (o.hideMac) IncidentReport.scrubPublic(f.sub) else f.sub
+                    val posMac = buildString {
+                        if (!o.hideLoc && f.lat != null && f.lon != null) append("%.5f, %.5f".format(f.lat, f.lon))
+                        if (!o.hideMac && f.macs.isNotEmpty()) { if (isNotEmpty()) append("\n"); append(f.macs.distinct().take(2).joinToString("\n")) }
+                    }.ifBlank { if (o.hideLoc && o.hideMac) "ซ่อน" else "—" }
                     val cells = listOf(
                         lay(tf(f.firstSeen).take(5), cp, xs[1] - xs[0] - 10),
                         lay(f.type.th + if (f.title != f.type.th && f.type != FType.AIRCRAFT) "\n(${f.title})" else "", paint(9.5f, true), xs[2] - xs[1] - 10),
                         null,
                         lay(detail, cp, xs[4] - xs[3] - 10),
-                        lay(status(f), cp, xs[5] - xs[4] - 10),
+                        lay(posMac, mp, xs[5] - xs[4] - 8),
+                        lay(status(f), cp, xs[6] - xs[5] - 10),
                     )
                     val rh = maxOf(cells.filterNotNull().maxOf { it.height }.toFloat(), 14f) + 12
                     val remaining = fs.size - i
@@ -361,8 +380,9 @@ object MissionReport {
         c.drawLine(M, fy, W - M, fy, stroke(LINE, 1f))
         val note = lay(
             "จัดทำจากข้อมูลแอป SEEN.JEOC ${BuildConfig.VERSION_NAME} (รับสัญญาณอย่างเดียว)" +
-                (if (o.hideLoc) " · ซ่อนพิกัดละเอียด" else "") + (if (o.hideMac) " · ปิดบัง MAC/ชื่อ Wi‑Fi ของบุคคลทั่วไป" else "") +
-                " · รายละเอียดหลักฐานอยู่ในรายงานเหตุการณ์ฉบับเต็ม",
+                (if (o.hideLoc) " · ซ่อนพิกัด" else " · พิกัดระบุที่มา (Remote ID = พิกัดจริง · อื่นๆ = ประมาณ/จุดที่พบ)") +
+                (if (o.bystanderMac) " · มี MAC บุคคลทั่วไป — ใช้ภายในหน่วยเท่านั้น" else " · MAC บุคคลทั่วไปถูกปิดบัง") +
+                " · รายการที่ \"ยังไม่ยืนยัน\" ต้องยืนยันก่อนสรุปเป็นเหตุจริง",
             paint(8.5f, color = GREY), CW - 175,
         )
         c.draw(note, M, fy + 8)
@@ -373,10 +393,67 @@ object MissionReport {
         c.drawText(sig, sx + 75 - sp.measureText(sig) / 2, fy + 40, sp)
         doc.finishPage(page)
 
+        var pageNo = 2
+
+        // ---------- ภาคผนวก: สิ่งที่เจอทั้งหมด (V6.1) ----------
+        if (o.appendix) {
+            val targetIds = Findings.log.value.values.flatMap { it.sigIds }.toSet()
+            val reg = GeoStore.registry.value
+            val all = Hub.seenEver.value.values.map { SigClass.of(it, reg, emptyList()) }
+                .sortedWith(compareBy<SigView> { it.cat.ordinal }.thenByDescending { it.sig.maxLevel })
+            val cap = 400
+            val rows = all.take(cap)
+            val pct = floatArrayOf(0.15f, 0.21f, 0.19f, 0.11f, 0.07f, 0.12f, 0.15f)
+            val xs = FloatArray(8).also { a -> a[0] = M; for (i in 0 until 7) a[i + 1] = a[i] + CW * pct[i] }
+            val head = listOf("ประเภท", "ชื่อ", "MAC", "ย่าน", "dBm", "พบ (แรก–ล่าสุด)", "พิกัดจุดที่พบ")
+            val cp = paint(8f); val hp = paint(8.5f, true, NAVY)
+            var pg: PdfDocument.Page? = null
+            var cv: Canvas? = null
+            var yy = 0f
+            fun newPage(first: Boolean) {
+                pg?.let { doc.finishPage(it) }
+                val np = doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), pageNo++).create())
+                pg = np; val c2 = np.canvas; cv = c2
+                c2.drawRect(0f, 0f, seg, 5f, fill(RED)); c2.drawRect(seg, 0f, 2 * seg, 5f, fill(NAVY)); c2.drawRect(2 * seg, 0f, W, 5f, fill(SKY))
+                yy = 36f
+                if (first) {
+                    c2.drawText("ภาคผนวก: สิ่งที่เจอทั้งหมด (${all.size} รายการ)", M, yy, paint(13f, true, NAVY)); yy += 14
+                    c2.drawText(
+                        if (all.size > cap) "แสดง $cap รายการแรก เรียงตามประเภท/ความแรง — ฉบับเต็มดูไฟล์ CSV" else "เรียงตามประเภท แล้วตามความแรงสูงสุด",
+                        M, yy, paint(8.5f, color = GREY),
+                    ); yy += 10
+                } else { c2.drawText("ภาคผนวก: สิ่งที่เจอทั้งหมด (ต่อ)", M, yy, paint(10f, true, NAVY)); yy += 8 }
+                c2.drawRect(M, yy, W - M, yy + 16, fill(TINT))
+                head.forEachIndexed { i, h -> c2.drawText(h, xs[i] + 4, yy + 11.5f, hp) }
+                yy += 16
+            }
+            newPage(true)
+            rows.forEach { v ->
+                if (yy + 14 > H - 36) newPage(false)
+                val c2 = cv!!
+                val s = v.sig
+                val isT = s.id in targetIds || SigClass.isTarget(v)
+                val mac = SigClass.mac(s.id).let { m -> if ((isT && !o.hideMac) || o.bystanderMac) m else "xx:xx:xx:xx:" + m.takeLast(5) }
+                val p0 = GeoStore.samplesOf(s.id).firstOrNull()
+                val pos = if (o.hideLoc || p0 == null) (if (o.hideLoc) "ซ่อน" else "—") else "%.5f, %.5f".format(p0.lat, p0.lon)
+                val cells = listOf(
+                    v.cat.th, s.name.ifBlank { s.cat }, mac, s.band.th.replace("Bluetooth / BLE", "BLE").replace("Wi-Fi ", ""),
+                    "${s.maxLevel.toInt()}", "${tf(s.firstSeen).take(5)}–${tf(s.seen).take(5)}", pos,
+                )
+                cells.forEachIndexed { i, txt ->
+                    val pp = if (i == 0 && v.level != Level.INFO) paint(8f, true, RED) else cp
+                    c2.draw(lay1(txt, pp, xs[i + 1] - xs[i] - 6), xs[i] + 4, yy + 2)
+                }
+                yy += 14
+                c2.drawLine(M, yy, W - M, yy, stroke(HAIR, 0.6f))
+            }
+            pg?.let { doc.finishPage(it) }
+        }
+
         // ---------- ภาคผนวก: บทสนทนาแปลภาษา ----------
         val lines = Conv.lines.value
         if (o.conv && lines.isNotEmpty()) {
-            val p2 = doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), 2).create())
+            val p2 = doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), pageNo++).create())
             val c2 = p2.canvas
             var yy = 44f
             c2.drawText("ภาคผนวก: บทสนทนาแปลภาษา", M, yy, paint(14f, true, NAVY)); yy += 18

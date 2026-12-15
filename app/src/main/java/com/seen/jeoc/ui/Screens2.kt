@@ -392,8 +392,23 @@ fun AcousticTab() {
     val cal by Acoustic.calibrating.collectAsState()
     val samples by Acoustic.samples.collectAsState()
     Scroll {
-        Section("จำแนกชนิดโดรนจากเสียง", "ฟังก่อนเห็น • จับโดรนใยแก้วที่คลื่นวิทยุมองไม่เห็นได้")
+        Section("จำแนกชนิดโดรนจากเสียง", "ฟังก่อนเห็น • เสียงอย่างเดียวต้องยืนยันด้วยสายตา/วิทยุเสมอ")
         AcousticCard()
+        val acNote by Acoustic.note.collectAsState()
+        var veh by remember { mutableStateOf(com.seen.jeoc.Prefs.onVehicle) }
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("อยู่บนยานพาหนะ", color = pal.text, fontSize = 14.sp)
+                    Text(
+                        "เปิดไว้เมื่อนั่งในรถ — เสียงเครื่องยนต์จะไม่ถูกนับเป็นโดรน (ระบบเปิดให้เองเมื่อ GPS บอกว่ากำลังเคลื่อนที่)",
+                        color = pal.dim, fontSize = 11.sp,
+                    )
+                }
+                Switch(checked = veh, onCheckedChange = { veh = it; com.seen.jeoc.Prefs.onVehicle = it })
+            }
+            acNote?.let { Text("ไม่นับเป็นโดรน: $it", color = pal.warn, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+        }
 
         Card {
             Row {

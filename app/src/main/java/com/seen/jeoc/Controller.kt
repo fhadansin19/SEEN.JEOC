@@ -71,6 +71,14 @@ object Controller {
         scope = null
         Hub.running.value = false
         Hub.status.value = Hub.status.value.mapValues { "หยุด" }
+        // V6.1: หยุดสแกน = หยุดสถานะสด ไม่ค้าง "เตือน" (ประวัติยังอยู่ใน Findings.log สำหรับรายงาน)
+        runCatching {
+            com.seen.jeoc.scan.Acoustic.stopReset()
+            Hub.audioHum.value = false
+            Interference.reset()
+            Sweep.stop()
+            Findings.stopped()
+        }
     }
 
     /** ปล่อยไมโครโฟนชั่วคราว (ให้ระบบรู้จำเสียงใช้) */
