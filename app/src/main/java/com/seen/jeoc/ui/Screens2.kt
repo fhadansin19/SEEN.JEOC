@@ -60,6 +60,7 @@ import androidx.core.content.FileProvider
 import com.seen.jeoc.Ai
 import com.seen.jeoc.Analyzer
 import com.seen.jeoc.Event
+import com.seen.jeoc.OverlayTx
 import com.seen.jeoc.Guard
 import com.seen.jeoc.Hub
 import com.seen.jeoc.LANGS
