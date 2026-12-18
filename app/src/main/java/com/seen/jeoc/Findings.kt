@@ -330,7 +330,7 @@ object Findings {
             val sig = Hub.signals.value[s.id]
             val pos = sig?.let { posOf(it) }
             // V6.2: ชื่อเข้าข่ายกล้องแต่สัญญาณอ่อนมาก = น่าจะเป็นกล้องบ้าน/ร้านใกล้เคียง → ข้อมูลทั่วไป
-            val weakCam = s.kind == SKind.CAMERA && s.level < -78
+            val weakCam = s.kind == Sweep.SKind.CAMERA && s.level < -78
             out += Finding(
                 id, FType.EAVESDROP, if (weakCam) Level.INFO else Level.SUSPECT, s.kind.th, s.why,
                 listOf(FSource(if (s.band == Band.BLE) SrcKind.BLE else SrcKind.WIFI, s.name, "${s.why} · MAC ${macOf(s.id)}", s.since)),
