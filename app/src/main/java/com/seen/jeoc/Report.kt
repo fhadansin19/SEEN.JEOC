@@ -237,10 +237,10 @@ object IncidentReport {
         val targetIds = Findings.log.value.values.flatMap { it.sigIds }.toSet()
         val reg = GeoStore.registry.value
         // V6.1: แยก "สิ่งที่พบ" (finding) กับ "สิ่งที่เจอทั้งหมด" (device) · มีหมวด MAC และพิกัด
-        val sb = StringBuilder("\uFEFFtype,time,level,category,name,band,freq_mhz,level_dbm,mac,lat,lon,position_source,first_seen,last_seen,detail\n")
+        val sb = StringBuilder("\uFEFFtype,group,time,level,category,name,band,freq_mhz,level_dbm,mac,lat,lon,position_source,first_seen,last_seen,detail\n")
         Findings.log.value.values.sortedBy { it.firstSeen }.forEach { f ->
             sb.append(listOf(
-                "finding", Analyzer.time(f.firstSeen), q(f.level.th), q(f.type.th), q(f.title), "", "", f.dbm?.toInt()?.toString() ?: "",
+                "finding", q(Groups.of(f).th), Analyzer.time(f.firstSeen), q(f.level.th), q(f.type.th), q(f.title), "", "", f.dbm?.toInt()?.toString() ?: "",
                 q(if (o.hideMac) "" else f.macs.distinct().joinToString(" ")), ll(f.lat), ll(f.lon), q(f.posKind ?: ""),
                 Analyzer.time(f.firstSeen), Analyzer.time(f.lastSeen), q(f.sub + if (f.why.isNotBlank()) " · เหตุผล: ${f.why}" else ""),
             ).joinToString(",")).append('\n')
@@ -251,13 +251,13 @@ object IncidentReport {
             val mac = SigClass.mac(s.id).let { m -> if ((isT && !o.hideMac) || Prefs.bystanderMac) m else "" }
             val p0 = GeoStore.samplesOf(s.id).firstOrNull()
             sb.append(listOf(
-                "device", Analyzer.time(s.seen), q(v.level.th), q(v.cat.th), q(s.name), q(s.band.th), s.freqMHz?.toString() ?: "",
+                "device", q(Groups.of(v).th), Analyzer.time(s.seen), q(v.level.th), q(v.cat.th), q(s.name), q(s.band.th), s.freqMHz?.toString() ?: "",
                 s.maxLevel.toInt().toString(), q(mac), ll(p0?.lat), ll(p0?.lon), q(if (p0 != null) "จุดที่พบครั้งแรก" else ""),
                 Analyzer.time(s.firstSeen), Analyzer.time(s.seen), q(scrub(s.detail, keep, !isT && !Prefs.bystanderMac)),
             ).joinToString(",")).append('\n')
         }
         Hub.events.value.sortedBy { it.t }.forEach { e ->
-            sb.append(listOf("event", Analyzer.time(e.t), q(e.sev.th), "", q(e.title), "", "", "", "", "", "", "", "", "", q(scrub(e.detail, keep, o.hideMac))).joinToString(",")).append('\n')
+            sb.append(listOf("event", "", Analyzer.time(e.t), q(e.sev.th), "", q(e.title), "", "", "", "", "", "", "", "", "", q(scrub(e.detail, keep, o.hideMac))).joinToString(",")).append('\n')
         }
         val f = File(dir(ctx), "SEEN_JEOC_${java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US).format(System.currentTimeMillis())}.csv")
         f.writeText(sb.toString())

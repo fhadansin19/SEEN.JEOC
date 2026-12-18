@@ -73,7 +73,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.seen.jeoc.Ai
 import com.seen.jeoc.Air
+import com.seen.jeoc.Groups
+import com.seen.jeoc.RGroup
 import com.seen.jeoc.Analyzer
 import com.seen.jeoc.Band
 import com.seen.jeoc.Conv
@@ -243,14 +246,15 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
     var targetId by rememberSaveable { mutableStateOf<String?>(null) }
     var reportPick by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun openReport(pick: String?) { reportPick = pick; findingId = null; targetId = null; tab = 4; more = "report" }
+    // V6.3: แท็บ 3 = รายงาน · แปลภาษาย้ายไป เพิ่มเติม → เครื่องมือ
+    fun openReport(pick: String?) { reportPick = pick; findingId = null; targetId = null; tab = 3 }
 
     BackHandler(enabled = targetId != null || findingId != null || more.isNotEmpty() || talk.isNotEmpty() || tab != 0) {
         when {
             targetId != null -> targetId = null
             findingId != null -> findingId = null
+            tab == 4 && talk.isNotEmpty() -> talk = ""
             tab == 4 && more.isNotEmpty() -> more = ""
-            tab == 3 && talk.isNotEmpty() -> talk = ""
             else -> tab = 0
         }
     }
@@ -276,17 +280,21 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                     tab == 0 -> HomeV6(onFinding = { findingId = it }, onReport = { openReport(null) })
                     tab == 1 -> Box(Modifier.fillMaxSize()) { MapTab(); CompassWarn(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) }
                     tab == 2 -> DetectV6(detectSub, { detectSub = it }, onFinding = { findingId = it })
-                    tab == 3 -> when (talk) {
+                    tab == 3 -> ReportV6(reportPick)
+                    tab == 4 && more == "translate" -> when (talk) {
                         "phrases" -> Column { BackBar("วลีสำเร็จรูป") { talk = "" }; PhrasesV6() }
                         "split" -> Column { BackBar("แบ่งจอหันหน้าคุย") { talk = "" }; Box(Modifier.weight(1f)) { ConversationScreen(onPhrases = { talk = "phrases" }) } }
-                        else -> TranslateTab(onPhrases = { talk = "phrases" }, onSplit = { talk = "split" }, onReport = { openReport(null) })
+                        else -> Column {
+                            BackBar("เพิ่มเติม › แปลภาษา (ทดลอง)") { more = "" }
+                            Box(Modifier.weight(1f)) { TranslateTab(onPhrases = { talk = "phrases" }, onSplit = { talk = "split" }, onReport = { openReport(null) }) }
+                        }
                     }
                     else -> MoreV6(more, onOpen = { more = it }, reportPick = reportPick, onClear = onClear)
                 }
             }
             BottomNav(if (findingId != null || targetId != null) -1 else tab) { i ->
                 findingId = null; targetId = null
-                if (i == tab) { if (i == 4) more = ""; if (i == 3) talk = "" }
+                if (i == tab && i == 4) { more = ""; talk = "" }
                 tab = i
             }
         }
@@ -357,7 +365,7 @@ private fun MissionStrip() {
 @Composable
 private fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
     val pal = LocalPal.current
-    val items = listOf(Ico.home to "ภาพรวม", Ico.map to "แผนที่", Ico.detect to "ตรวจจับ", Ico.translate to "แปลภาษา", Ico.more to "เพิ่มเติม")
+    val items = listOf(Ico.home to "ภาพรวม", Ico.map to "แผนที่", Ico.detect to "ตรวจจับ", Ico.doc to "รายงาน", Ico.more to "เพิ่มเติม")
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(pal.border))
         Row(Modifier.fillMaxWidth().background(if (pal.dark) Color(0xFF08090D) else pal.panel).padding(horizontal = 6.dp, vertical = 6.dp)) {
@@ -927,7 +935,24 @@ fun TranslateTab(onPhrases: () -> Unit, onSplit: () -> Unit, onReport: () -> Uni
     }
     val other = if (bot.startsWith("th")) top else bot
     val local = Translate.mlkitSupports("th-TH", other)
+    val gtErr by Gt.lastError.collectAsState()
     Column(Modifier.fillMaxSize()) {
+        if (gtErr != null && !local) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+                    .background(pal.gold.copy(alpha = 0.10f)).border(1.dp, pal.gold.copy(alpha = 0.45f), RoundedCornerShape(12.dp)).padding(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Ic(Ico.warn, pal.gold, 20.dp); Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(gtErr ?: "", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                    Text(
+                        if (Ai.hasKey()) "ตอนนี้แปลด้วย AI สำรองให้แทน · แก้คีย์ได้ที่ ตั้งค่า" else "แก้คีย์ได้ที่ เพิ่มเติม › ตั้งค่า · หรือใส่คีย์ AI เพื่อใช้แปลสำรอง",
+                        fontSize = 11.sp, color = pal.dim,
+                    )
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("แปลภาษา", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.text)
@@ -1173,7 +1198,8 @@ private fun Badge(t: String, c: Color) {
 fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: () -> Unit) {
     val pal = LocalPal.current
     val items = listOf(
-        Triple("report", "รายงาน", "ด่วน · สรุปภารกิจ 1 หน้า · เหตุการณ์"),
+        Triple("translate", "แปลภาษา", "คุยต่อหน้า · กล่องลอย · วลี (ยังปรับปรุงอยู่)"),
+        Triple("checklist", "ตรวจความเสี่ยงอุปกรณ์ของหน่วย", "กล้อง/เราเตอร์ของหน่วยต้องไม่เปิดสู่อินเทอร์เน็ต"),
         Triple("privacy", "ข้อมูลและความเป็นส่วนตัว", "ลบอัตโนมัติ · พื้นที่ใช้งาน · ส่งออก"),
         Triple("guard", "โหมดตั้งรับ และบันทึกเหตุการณ์", "ฐานสภาพแวดล้อม · เตือนเสียง/สั่น"),
         Triple("summary", "สรุปรูปแบบสัญญาณ และวิธีป้องกัน", "วิเคราะห์ออฟไลน์"),
@@ -1182,13 +1208,15 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("sdr", "อุปกรณ์เสริม (RTL‑SDR)", "433 / 868 / 915 MHz / ADS‑B"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val icons = mapOf("report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("translate" to "ทดลอง", "checklist" to "ใหม่")
+    val icons = mapOf("translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
             Box(Modifier.weight(1f)) {
                 when (sub) {
                     "report" -> ReportV6(reportPick)
+                    "checklist" -> ChecklistScreen()
                     "privacy" -> PrivacyTab()
                     "guard" -> GuardTab()
                     "summary" -> SummaryTab()
@@ -1202,7 +1230,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         return
     }
     Column(Modifier.fillMaxSize().verticalScrollV6().padding(horizontal = 16.dp)) {
-        Text("เมนูเพิ่มเติม", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+        Text("เพิ่มเติม · เครื่องมือ", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
         items.forEach { (key, title, desc) ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(pal.card).border(1.dp, pal.border, RoundedCornerShape(14.dp))
@@ -1212,7 +1240,13 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
                 IconTile(icons[key] ?: Ico.more, pal.accent.copy(alpha = 0.12f), if (key == "report" || key == "privacy") pal.gold else pal.accent, 38.dp, 20.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                        badges[key]?.let { b ->
+                            Spacer(Modifier.width(6.dp))
+                            Text(b, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = pal.bg, modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(pal.gold).padding(horizontal = 5.dp, vertical = 1.dp))
+                        }
+                    }
                     Text(desc, fontSize = 11.sp, color = pal.dim)
                 }
                 Ic(Ico.chevron, pal.muted, 18.dp)
@@ -1229,8 +1263,14 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
 
 @Composable
 fun ReportV6(pick: String?) {
+    val pal = LocalPal.current
     var fmt by rememberSaveable { mutableIntStateOf(if (pick != null) 0 else 1) }
     Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("รายงาน", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.text)
+            Spacer(Modifier.weight(1f))
+            Text(Prefs.reporter.ifBlank { "ยังไม่ระบุผู้รายงาน" }, fontSize = 11.sp, color = pal.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             SegRow(listOf("ด่วน", "สรุปภารกิจ", "เหตุการณ์"), fmt, { fmt = it }, listOf("ข้อความสั้น ส่งทันที", "1 หน้า A4", "ละเอียด + หลักฐาน"))
         }
@@ -1253,11 +1293,12 @@ private fun QuickReport(pick: String?) {
     val choices = list.filter { it.level != Level.INFO }.ifEmpty { list }
     var sel by rememberSaveable { mutableStateOf(pick ?: choices.firstOrNull()?.id) }
     var attachLoc by rememberSaveable { mutableStateOf(false) }
+    var withGroups by rememberSaveable { mutableStateOf(Prefs.quickGroups) }
     var text by rememberSaveable { mutableStateOf("") }
     var edited by rememberSaveable { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val f = choices.firstOrNull { it.id == sel } ?: Findings.log.value[sel ?: ""]
-    LaunchedEffect(sel, attachLoc, f?.level) { if (!edited) text = MissionReport.quickText(f, Prefs.reporter, !attachLoc) }
+    LaunchedEffect(sel, attachLoc, withGroups, f?.level) { if (!edited) text = MissionReport.quickText(f, Prefs.reporter, !attachLoc, withGroups) }
     Column(Modifier.fillMaxSize().verticalScrollV6().padding(horizontal = 16.dp)) {
         Text("เลือกเรื่องที่จะรายงาน", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.text, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
         if (choices.isEmpty()) Text("ยังไม่พบสิ่งผิดปกติ — จะส่งเป็นรายงานสถานะปกติ", fontSize = 12.sp, color = pal.dim, modifier = Modifier.padding(vertical = 8.dp))
@@ -1279,9 +1320,10 @@ private fun QuickReport(pick: String?) {
                     Text(if (attachLoc) "แนบพิกัด/MAC" else "ไม่มีพิกัดละเอียด ✓", fontSize = 10.5.sp, color = if (attachLoc) pal.warn else pal.accent)
                 }
                 OutlinedTextField(text, { text = it; edited = true }, Modifier.fillMaxWidth().padding(top = 6.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 22.sp, color = pal.text))
-                if (edited) Text("คืนข้อความอัตโนมัติ", fontSize = 11.5.sp, color = pal.accent, modifier = Modifier.padding(top = 6.dp).clickable { edited = false; text = MissionReport.quickText(f, Prefs.reporter, !attachLoc) })
+                if (edited) Text("คืนข้อความอัตโนมัติ", fontSize = 11.5.sp, color = pal.accent, modifier = Modifier.padding(top = 6.dp).clickable { edited = false; text = MissionReport.quickText(f, Prefs.reporter, !attachLoc, withGroups) })
             }
         }
+        ToggleRow("แนบสรุปตามกลุ่มคลื่น", withGroups, "บรรทัดเดียว เช่น โดรน 1 (เฝ้าระวัง) · กล้อง 2 · รบกวน ไม่พบ") { withGroups = it; Prefs.quickGroups = it; edited = false }
         ToggleRow("แนบพิกัดและ MAC", attachLoc, "ปิดไว้เป็นค่าเริ่มต้น เพราะข้อความด่วนส่งผ่านแอปแชต (OPSEC)", last = true) { attachLoc = it; edited = false }
         Text("ส่งผ่านช่องทางที่หน่วยอนุญาตเท่านั้น", fontSize = 11.sp, color = pal.muted, modifier = Modifier.padding(top = 4.dp))
         note?.let { Text(it, fontSize = 11.5.sp, color = pal.accent, modifier = Modifier.padding(top = 6.dp)) }
@@ -1358,13 +1400,15 @@ private fun MissionPanel(onQuick: () -> Unit) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SecChip("ตัวเลขสำคัญ", o.numbers) { o = o.copy(numbers = it) }
-            SecChip("ตารางสิ่งที่ตรวจพบ", o.table) { o = o.copy(table = it) }
+            SecChip("ตารางสรุปตามกลุ่มคลื่น", o.table) { o = o.copy(table = it) }
+            SecChip("รายละเอียดแยกกลุ่ม", o.details) { o = o.copy(details = it) }
             SecChip("การประเมิน", o.assess) { o = o.copy(assess = it) }
             SecChip("การปฏิบัติแล้ว", o.actions) { o = o.copy(actions = it) }
             SecChip("สรุป", o.conclusion) { o = o.copy(conclusion = it) }
             SecChip("บทสนทนาแปลภาษา", o.conv) { o = o.copy(conv = it) }
             SecChip("ภาคผนวก: สิ่งที่เจอทั้งหมด", o.appendix) { o = o.copy(appendix = it) }
         }
+        GroupPicker(o.groups) { o = o.copy(groups = it); Groups.setSelected(it) }
         val ts = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 20.sp, color = pal.text)
         if (o.assess) OutlinedTextField(assess, { assess = it }, label = { Text("การประเมิน (บรรทัดละข้อ)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textStyle = ts)
         if (o.actions) OutlinedTextField(actions, { actions = it }, label = { Text("การปฏิบัติที่ดำเนินการแล้ว (บรรทัดละข้อ)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textStyle = ts)
@@ -1550,7 +1594,6 @@ fun CompassWarn(modifier: Modifier = Modifier) {
 @Composable
 private fun CategoryPanel() {
     val pal = LocalPal.current
-    val sigs by Hub.signals.collectAsState()
     val fl by Findings.list.collectAsState()
     val reg by GeoStore.registry.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1558,38 +1601,40 @@ private fun CategoryPanel() {
     // คำนวณใหม่ทุก ~3 วินาทีพอ เพื่อไม่ให้ตัวเลขกระพริบ
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(3000); tick++ } }
-    val views = remember(tick, reg, fl.size) { SigClass.current() }
-    val by = views.groupBy { it.cat }
-    Text("ประเภทสัญญาณที่เห็นตอนนี้ (${views.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
-    com.seen.jeoc.SigCat.entries.chunked(2).forEach { row ->
+    val sums = remember(tick, reg, fl.size) { Groups.summary(false) }
+    val by = sums.associate { it.g.name to it.devices }
+    Text("กลุ่มคลื่นที่เห็นตอนนี้ (${sums.sumOf { it.count }})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+    sums.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            row.forEach { c ->
-                val vs = by[c].orEmpty()
-                val flagged = vs.count { it.level != Level.INFO }
-                val on = open == c.name
+            row.forEach { gs ->
+                val on = open == gs.g.name
+                val flagged = gs.level != Level.INFO && gs.count > 0
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) pal.accent.copy(alpha = 0.14f) else pal.card)
-                        .border(1.dp, if (on) pal.accent else pal.border, RoundedCornerShape(12.dp))
-                        .clickable { open = if (on) null else c.name; showAll = false }.padding(horizontal = 11.dp, vertical = 9.dp),
+                    Modifier.weight(1f).heightIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(if (on) pal.accent.copy(alpha = 0.14f) else pal.card)
+                        .border(1.dp, if (on) pal.accent else if (flagged) pal.lvlFill(gs.level).copy(alpha = 0.6f) else pal.border, RoundedCornerShape(12.dp))
+                        .clickable { open = if (on) null else gs.g.name; showAll = false }.padding(horizontal = 9.dp, vertical = 8.dp),
                 ) {
-                    Text(c.th, fontSize = 12.sp, color = pal.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${vs.size}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (vs.isEmpty()) pal.muted else pal.text)
+                        Ic(groupIcon(gs.g), if (flagged) pal.lvlText(gs.level) else if (gs.count > 0) pal.text else pal.muted, 18.dp)
                         Spacer(Modifier.weight(1f))
-                        if (flagged > 0) Text(
-                            "ต้องดู $flagged", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(pal.red).padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
+                        Text("${gs.count}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (gs.count == 0) pal.muted else pal.text)
                     }
+                    Text(gs.g.short, fontSize = 11.5.sp, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                    Text(if (gs.count == 0) "ไม่พบ" else gs.level.th, fontSize = 10.sp, color = if (flagged) pal.lvlText(gs.level) else pal.muted)
                 }
             }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    val sel = open?.let { n -> by[com.seen.jeoc.SigCat.valueOf(n)].orEmpty() }
+    val openSum = sums.firstOrNull { it.g.name == open }
+    if (openSum != null) {
+        Text(openSum.g.th + " · " + openSum.note, fontSize = 11.5.sp, color = pal.dim, modifier = Modifier.padding(bottom = 4.dp))
+        if (openSum.g == RGroup.CAMERA && openSum.count > 0) Text(Groups.CAMERA_HINT, fontSize = 11.sp, color = pal.gold, modifier = Modifier.padding(bottom = 4.dp))
+    }
+    val sel = open?.let { n -> by[n].orEmpty() }
         ?.sortedWith(compareByDescending<com.seen.jeoc.SigView> { it.level.rank }.thenByDescending { it.sig.level })
     if (sel != null) {
-        if (sel.isEmpty()) Text("ไม่มีสัญญาณประเภทนี้ตอนนี้", fontSize = 12.sp, color = pal.dim, modifier = Modifier.padding(vertical = 6.dp))
+        if (sel.isEmpty()) Text(if (openSum?.findings?.isNotEmpty() == true) "ดูรายการในสิ่งที่ตรวจพบด้านล่าง" else "ไม่มีสัญญาณกลุ่มนี้ตอนนี้", fontSize = 12.sp, color = pal.dim, modifier = Modifier.padding(vertical = 6.dp))
         (if (showAll) sel else sel.take(25)).forEach { v ->
             Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(pal.panel).border(1.dp, pal.border, RoundedCornerShape(12.dp)).padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1678,5 +1723,111 @@ private fun CarCheckPanel(active: Boolean, sel: String?, running: Boolean) {
                 fontSize = 11.sp, color = pal.muted, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp),
             )
         }
+    }
+}
+
+
+/* ================================================================ V6.3 */
+
+fun groupIcon(g: RGroup): ImageVector = when (g) {
+    RGroup.DRONE -> Ico.drone
+    RGroup.JAM -> Ico.waves
+    RGroup.TRACKER -> Ico.pin
+    RGroup.CAMERA -> Ico.cam
+    RGroup.WIFI -> Ico.wifi
+    RGroup.BLE -> Ico.bt
+    RGroup.CELL -> Ico.radar
+    RGroup.AIR -> Ico.plane
+    RGroup.UNKNOWN -> Ico.list
+}
+
+/** เลือกกลุ่มคลื่นที่จะใส่รายละเอียด/ภาคผนวกในรายงาน */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GroupPicker(sel: Set<RGroup>, onChange: (Set<RGroup>) -> Unit) {
+    val pal = LocalPal.current
+    val sums = remember { Groups.summary(true) }
+    Pane(Modifier.padding(top = 12.dp), bg = pal.card, pad = 12.dp) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("กลุ่มคลื่นที่ใส่ในรายงาน", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                Spacer(Modifier.weight(1f))
+                Text("ทั้งหมด", fontSize = 11.5.sp, color = pal.accent, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onChange(RGroup.entries.toSet()) }.padding(6.dp))
+                Text("เฉพาะภัย", fontSize = 11.5.sp, color = pal.accent, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onChange(RGroup.entries.filter { it.threat }.toSet()) }.padding(6.dp))
+            }
+            Text("ตารางสรุปหน้าแรกแสดงครบ 9 กลุ่มเสมอ · ปิด Wi‑Fi/Bluetooth ทั่วไปเพื่อให้รายงานสั้น", fontSize = 10.5.sp, color = pal.dim, modifier = Modifier.padding(bottom = 6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                sums.forEach { gs ->
+                    SecChip("${gs.g.short} ${gs.count}", gs.g in sel) { on -> onChange(if (on) sel + gs.g else sel - gs.g) }
+                }
+            }
+        }
+    }
+}
+
+/** V6.3 — ตรวจความเสี่ยงอุปกรณ์ของหน่วย (คัดจากแนวทาง Shodan Monitor · แอปไม่เชื่อมต่อ Shodan เอง) */
+@Composable
+fun ChecklistScreen() {
+    val pal = LocalPal.current
+    val items = listOf(
+        "กล้อง CCTV / NVR ของหน่วย" to "ไม่เปิดพอร์ตสู่อินเทอร์เน็ต · เปลี่ยนรหัสผ่านจากโรงงานแล้ว",
+        "เราเตอร์ / Wi‑Fi ที่ตั้ง" to "ปิดหน้าจัดการจากภายนอก · อัปเดตเฟิร์มแวร์ · ไม่ใช้รหัสเริ่มต้น",
+        "สถานีควบคุมโดรนของหน่วย" to "ไม่เชื่อมอินเทอร์เน็ตระหว่างภารกิจ · ปิดการซิงก์คลาวด์",
+        "IP สาธารณะของหน่วยใน Shodan Monitor" to "ผู้รับผิดชอบไซเบอร์ตรวจ · ตั้งแจ้งเตือนเมื่อมีพอร์ตใหม่เปิด",
+        "กล้องต้องสงสัยใกล้ที่ตั้ง (จากรายงาน)" to "ส่งต่อฝ่ายไซเบอร์ตรวจว่าเปิดสู่อินเทอร์เน็ตหรือไม่",
+        "มือถือที่ใช้แอปนี้" to "ล็อกหน้าจอ · อัปเดตระบบ · ไม่ติดตั้งแอปนอก",
+    )
+    var done by remember { mutableStateOf(Prefs.checklist.split(',').mapNotNull { it.toIntOrNull() }.toSet()) }
+    fun save(d: Set<Int>) { done = d; Prefs.checklist = d.joinToString(",") }
+    Column(Modifier.fillMaxSize().verticalScrollV6().padding(horizontal = 16.dp)) {
+        Pane(Modifier.padding(top = 8.dp), bg = pal.card, pad = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${done.size}/${items.size}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("ผ่านแล้ว ${done.size} ข้อ", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(pal.panel)) {
+                        Box(Modifier.fillMaxWidth(done.size / items.size.toFloat()).fillMaxHeight().background(pal.accent))
+                    }
+                }
+            }
+        }
+        Text(
+            "อุปกรณ์ของหน่วยที่เปิดสู่อินเทอร์เน็ต อาจถูกใช้ส่องการเคลื่อนไหวของเราได้ · ทำทุกเดือน หรือเมื่อย้ายที่ตั้ง",
+            fontSize = 11.5.sp, color = pal.dim, lineHeight = 17.sp, modifier = Modifier.padding(vertical = 10.dp),
+        )
+        Pane(bg = pal.card, pad = 4.dp) {
+            Column {
+                items.forEachIndexed { i, (t, sub) ->
+                    val on = i in done
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp)).clickable { save(if (on) done - i else done + i) }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Box(
+                            Modifier.padding(top = 2.dp).size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (on) pal.accent else Color.Transparent)
+                                .border(2.dp, if (on) pal.accent else pal.muted, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Text("✓", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.onAccent) }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(t, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = pal.text)
+                            Text(sub, fontSize = 11.sp, color = pal.dim, lineHeight = 16.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.red.copy(alpha = 0.10f))
+                .border(1.dp, pal.danger.copy(alpha = 0.4f), RoundedCornerShape(12.dp)).padding(11.dp),
+        ) {
+            Ic(Ico.warn, pal.danger, 18.dp); Spacer(Modifier.width(9.dp))
+            Text(
+                "ตรวจเฉพาะอุปกรณ์ของหน่วย · ห้ามเข้าถึงหรือเปิดดูกล้อง/อุปกรณ์ของผู้อื่น (พ.ร.บ.คอมพิวเตอร์ · PDPA) · แอปนี้ไม่เชื่อมต่อ Shodan เอง",
+                fontSize = 11.5.sp, color = pal.text, lineHeight = 17.sp,
+            )
+        }
+        Text("ล้างเครื่องหมายทั้งหมด", fontSize = 12.sp, color = pal.accent, modifier = Modifier.padding(bottom = 18.dp).clip(RoundedCornerShape(8.dp)).clickable { save(emptySet()) }.padding(vertical = 6.dp))
     }
 }

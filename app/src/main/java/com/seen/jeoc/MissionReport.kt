@@ -30,6 +30,10 @@ data class MissionOpts(
     val bystanderMac: Boolean = false,
     /** ภาคผนวก: สิ่งที่เจอทั้งหมด (สัญญาณ/อุปกรณ์ทุกตัว) */
     val appendix: Boolean = true,
+    /** V6.3: หน้ารายละเอียดแยกกลุ่มคลื่น */
+    val details: Boolean = true,
+    /** V6.3: กลุ่มคลื่นที่ใส่รายละเอียด/ภาคผนวก */
+    val groups: Set<RGroup> = Groups.selected(),
 )
 
 /**
@@ -157,9 +161,10 @@ object MissionReport {
 
     // ------------------------------------------------------------ รายงานด่วน
 
-    fun quickText(f: Finding?, reporter: String, hideLoc: Boolean): String {
+    fun quickText(f: Finding?, reporter: String, hideLoc: Boolean, groups: Boolean = Prefs.quickGroups): String {
         val head = "[ด่วน] SEEN.JEOC · ${Prefs.mission}"
-        if (f == null) return "$head\n${tf(System.currentTimeMillis()).take(5)} เฝ้าระวังปกติ ไม่พบสิ่งผิดปกติ\nผู้รายงาน: ${reporter.ifBlank { "[ยศ ชื่อ]" }}"
+        val gl = if (groups) Groups.quickLine().takeIf { it.isNotBlank() }?.let { "\nกลุ่มคลื่น: $it" } ?: "" else ""
+        if (f == null) return "$head\n${tf(System.currentTimeMillis()).take(5)} เฝ้าระวังปกติ ไม่พบสิ่งผิดปกติ$gl\nผู้รายงาน: ${reporter.ifBlank { "[ยศ ชื่อ]" }}"
         val what = when (f.type) {
             FType.DRONE -> "พบโดรน 1 ลำ"
             FType.INTERFERENCE -> "พบคลื่นแทรกแซง/รบกวน"
@@ -180,7 +185,7 @@ object MissionReport {
             if (f.macs.isNotEmpty()) append("\nMAC: " + f.macs.distinct().take(3).joinToString(", "))
         }
         val st = if (f.type == FType.DRONE && !gone(f)) "กำลังติดตาม" else status(f)
-        return "$head\n${tf(f.firstSeen).take(5)} $what (ระดับ${f.level.th})\n$where$loc\nสถานะ: $st\nผู้รายงาน: ${reporter.ifBlank { "[ยศ ชื่อ]" }}"
+        return "$head\n${tf(f.firstSeen).take(5)} $what (ระดับ${f.level.th})\n$where$loc\nสถานะ: $st$gl\nผู้รายงาน: ${reporter.ifBlank { "[ยศ ชื่อ]" }}"
     }
 
     // ------------------------------------------------------------ PDF หน้าเดียว
@@ -219,6 +224,112 @@ object MissionReport {
     }
 
     private fun bullets(lines: List<String>) = lines.joinToString("\n") { "•  $it" }
+
+    /** V6.3: หน้ารายละเอียดแยกกลุ่มคลื่น — แต่ละกลุ่มมีหัวข้อของตัวเอง ไม่ปนกัน · คืนเลขหน้าถัดไป */
+    private fun detailPages(doc: PdfDocument, o: MissionOpts, firstNo: Int): Int {
+        val W = 595f; val H = 842f; val M = 45f; val CW = W - 2 * M; val seg = W / 3
+        val sums = Groups.summary(true).filter { it.g in o.groups }
+        if (sums.isEmpty()) return firstNo
+        val targetIds = Findings.log.value.values.flatMap { it.sigIds }.toSet()
+        var no = firstNo
+        var pg: PdfDocument.Page? = null
+        var cv: Canvas? = null
+        var y = 0f
+        fun newPage() {
+            val cont = pg != null
+            pg?.let { doc.finishPage(it) }
+            val np = doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), no++).create())
+            pg = np; val c = np.canvas; cv = c
+            c.drawRect(0f, 0f, seg, 5f, fill(RED)); c.drawRect(seg, 0f, 2 * seg, 5f, fill(NAVY)); c.drawRect(2 * seg, 0f, W, 5f, fill(SKY))
+            y = 38f
+            c.drawText(if (cont) "รายละเอียดแยกกลุ่มคลื่น (ต่อ)" else "รายละเอียดแยกกลุ่มคลื่น", M, y, paint(if (cont) 11f else 14f, true, NAVY))
+            y += 8; c.drawRect(M, y, M + 90, y + 1.5f, fill(GOLD)); y += 12
+        }
+        fun need(h: Float) { if (pg == null || y + h > H - 40) newPage() }
+        val hp = paint(8.8f, true, NAVY); val cp = paint(8.8f); val mp = paint(7.8f, color = GREY)
+
+        sums.forEachIndexed { i, gs ->
+            need(64f)
+            var c = cv!!
+            c.drawRoundRect(RectF(M, y, W - M, y + 21), 4f, 4f, fill(TINT))
+            c.drawText("${i + 1}) ${gs.g.th} · ${gs.count}", M + 8, y + 14.5f, paint(11f, true, NAVY))
+            if (gs.count > 0 && gs.level != Level.INFO) chip(c, gs.level, W - M - 62, y + 4, 8.5f)
+            y += 27
+            if (gs.count == 0) { c.drawText("ไม่พบ (ตรวจแล้ว)", M + 8, y + 8, paint(9.5f, color = GREY)); y += 20; return@forEachIndexed }
+            val fs = gs.findings
+            if (fs.isEmpty() || gs.g == RGroup.WIFI || gs.g == RGroup.BLE || gs.g == RGroup.CELL || gs.g == RGroup.UNKNOWN) {
+                val nl = lay(gs.note, paint(9f, color = GREY), CW - 16); need(nl.height + 6f); c = cv!!
+                c.draw(nl, M + 8, y); y += nl.height + 6
+            }
+            if (gs.g == RGroup.CAMERA) {
+                val hl = lay("หมายเหตุ: " + Groups.CAMERA_HINT, paint(8.5f, color = GOLD), CW - 16); need(hl.height + 6f); c = cv!!
+                c.draw(hl, M + 8, y); y += hl.height + 6
+            }
+            if (fs.isNotEmpty()) {
+                val pct = floatArrayOf(0.09f, 0.2f, 0.13f, 0.28f, 0.19f, 0.11f)
+                val xs = FloatArray(7).also { a -> a[0] = M; for (k in 0 until 6) a[k + 1] = a[k] + CW * pct[k] }
+                fun head() {
+                    val c2 = cv!!
+                    c2.drawRect(M, y, W - M, y + 16, fill(HAIR))
+                    listOf("เวลา", "ชื่อ / ชนิด", "ระดับ", "รายละเอียด", "พิกัด / MAC", "สถานะ").forEachIndexed { k, h -> c2.drawText(h, xs[k] + 4, y + 11.5f, hp) }
+                    y += 16
+                }
+                need(34f); head()
+                fs.forEach { f ->
+                    val detail = (if (o.hideMac) IncidentReport.scrubPublic(f.sub) else f.sub) + if (f.why.isNotBlank()) "\nเหตุผล: ${f.why}" else ""
+                    val posMac = buildString {
+                        if (!o.hideLoc && f.lat != null && f.lon != null) append("%.5f, %.5f\n(${f.posKind ?: "จุดที่พบ"})".format(f.lat, f.lon))
+                        if (!o.hideMac && f.macs.isNotEmpty()) { if (isNotEmpty()) append("\n"); append(f.macs.distinct().take(3).joinToString("\n")) }
+                    }.ifBlank { if (o.hideLoc && o.hideMac) "ซ่อน" else "—" }
+                    val cells = listOf(
+                        lay(tf(f.firstSeen).take(5), cp, xs[1] - xs[0] - 8),
+                        lay(f.title, paint(8.8f, true), xs[2] - xs[1] - 8),
+                        null,
+                        lay(detail, cp, xs[4] - xs[3] - 8),
+                        lay(posMac, mp, xs[5] - xs[4] - 6),
+                        lay(status(f), cp, xs[6] - xs[5] - 8),
+                    )
+                    val rh = maxOf(cells.filterNotNull().maxOf { it.height }.toFloat(), 14f) + 10
+                    if (pg == null || y + rh > H - 40) { newPage(); head() }
+                    val c2 = cv!!
+                    cells.forEachIndexed { k, l -> if (l != null) c2.draw(l, xs[k] + 4, y + 5) }
+                    chip(c2, f.level, xs[2] + 4, y + 4, 8f)
+                    y += rh
+                    c2.drawLine(M, y, W - M, y, stroke(HAIR, 0.7f))
+                }
+            } else if (gs.devices.isNotEmpty()) {
+                val pct = floatArrayOf(0.27f, 0.2f, 0.12f, 0.08f, 0.33f)
+                val xs = FloatArray(6).also { a -> a[0] = M; for (k in 0 until 5) a[k + 1] = a[k] + CW * pct[k] }
+                fun head() {
+                    val c2 = cv!!
+                    c2.drawRect(M, y, W - M, y + 16, fill(HAIR))
+                    listOf("ชื่อ", "MAC", "ย่าน", "dBm", "ประเภท / เหตุผล").forEachIndexed { k, h -> c2.drawText(h, xs[k] + 4, y + 11.5f, hp) }
+                    y += 16
+                }
+                need(34f); head()
+                val cap = 20
+                gs.devices.take(cap).forEach { v ->
+                    if (pg == null || y + 14 > H - 40) { newPage(); head() }
+                    val c2 = cv!!
+                    val sg = v.sig
+                    val isT = sg.id in targetIds || SigClass.isTarget(v)
+                    val mac = SigClass.mac(sg.id).let { m -> if ((isT && !o.hideMac) || o.bystanderMac) m else "xx:xx:xx:xx:" + m.takeLast(5) }
+                    listOf(sg.name.ifBlank { sg.cat }, mac, sg.band.th.replace("Bluetooth / BLE", "BLE").replace("Wi-Fi ", ""),
+                        "${sg.maxLevel.toInt()}", "${v.cat.th} · ${v.why}").forEachIndexed { k, t ->
+                        c2.draw(lay1(t, if (k == 0 && v.level != Level.INFO) paint(8.8f, true, RED) else cp, xs[k + 1] - xs[k] - 6), xs[k] + 4, y + 2)
+                    }
+                    y += 14
+                    c2.drawLine(M, y, W - M, y, stroke(HAIR, 0.6f))
+                }
+                if (gs.devices.size > cap) {
+                    need(14f); cv!!.drawText("… และอีก ${gs.devices.size - cap} รายการ (ดูภาคผนวก / CSV)", M + 4, y + 11, paint(8.5f, color = GREY)); y += 14
+                }
+            }
+            y += 10
+        }
+        pg?.let { doc.finishPage(it) }
+        return no
+    }
 
     fun buildPdf(
         ctx: Context, o: MissionOpts, reporter: String, place: String, mission: String,
@@ -305,48 +416,32 @@ object MissionReport {
         val footH = 50f
         val limit = H - 30f - footH - colsH - concH
 
-        // ---------- ตารางสิ่งที่ตรวจพบ ----------
+        // ---------- V6.3: ตารางสรุปตามกลุ่มคลื่น (รายละเอียดแยกกลุ่มอยู่หน้าถัดไป) ----------
         if (o.table) {
-            c.drawText("${secNo++}. สิ่งที่ตรวจพบ", M, y + 11, paint(11f, true)); y += 18
-            val pct = floatArrayOf(0.085f, 0.17f, 0.125f, 0.28f, 0.225f, 0.115f)
-            val xs = FloatArray(7).also { a -> a[0] = M; for (i in 0 until 6) a[i + 1] = a[i] + CW * pct[i] }
-            val hp = paint(9.5f, true, NAVY); val cp = paint(9.5f); val mp = paint(8f, color = GREY)
-            val head = listOf("เวลา", "ชนิด", "ความรุนแรง", "รายละเอียด", "พิกัด / MAC", "สถานะ")
-            val headH = 20f
+            c.drawText("${secNo++}. สรุปตามกลุ่มคลื่น", M, y + 11, paint(11f, true))
+            if (o.details) { val hint = "รายละเอียดแยกกลุ่มอยู่หน้าถัดไป"; val hp0 = paint(8.5f, color = GREY); c.drawText(hint, W - M - hp0.measureText(hint), y + 11, hp0) }
+            y += 18
+            val sums = Groups.summary(true)
+            val pct = floatArrayOf(0.27f, 0.09f, 0.15f, 0.49f)
+            val xs = FloatArray(5).also { a -> a[0] = M; for (i in 0 until 4) a[i + 1] = a[i] + CW * pct[i] }
+            val hp = paint(9.5f, true, NAVY); val cp = paint(9.5f); val np = paint(8.8f, color = GREY)
+            val headH = 19f
             val top = y
             c.drawRect(M, y, W - M, y + headH, fill(TINT))
-            head.forEachIndexed { i, h -> c.drawText(h, xs[i] + 6, y + 14, hp) }
+            listOf("กลุ่มคลื่น", "จำนวน", "ระดับสูงสุด", "หมายเหตุ").forEachIndexed { i, h -> c.drawText(h, xs[i] + 6, y + 13.5f, hp) }
             y += headH
-            c.drawLine(M, y, W - M, y, stroke(LINE, 1f))
-            if (fs.isEmpty()) {
-                c.drawText("ไม่พบสิ่งผิดปกติในช่วงเวลานี้", M + 6, y + 15, cp); y += 22
-            } else {
-                var shown = 0
-                for ((i, f) in fs.withIndex()) {
-                    val detail = if (o.hideMac) IncidentReport.scrubPublic(f.sub) else f.sub
-                    val posMac = buildString {
-                        if (!o.hideLoc && f.lat != null && f.lon != null) append("%.5f, %.5f".format(f.lat, f.lon))
-                        if (!o.hideMac && f.macs.isNotEmpty()) { if (isNotEmpty()) append("\n"); append(f.macs.distinct().take(2).joinToString("\n")) }
-                    }.ifBlank { if (o.hideLoc && o.hideMac) "ซ่อน" else "—" }
-                    val cells = listOf(
-                        lay(tf(f.firstSeen).take(5), cp, xs[1] - xs[0] - 10),
-                        lay(f.type.th + if (f.title != f.type.th && f.type != FType.AIRCRAFT) "\n(${f.title})" else "", paint(9.5f, true), xs[2] - xs[1] - 10),
-                        null,
-                        lay(detail, cp, xs[4] - xs[3] - 10),
-                        lay(posMac, mp, xs[5] - xs[4] - 8),
-                        lay(status(f), cp, xs[6] - xs[5] - 10),
-                    )
-                    val rh = maxOf(cells.filterNotNull().maxOf { it.height }.toFloat(), 14f) + 12
-                    val remaining = fs.size - i
-                    if (y + rh > limit - (if (remaining > 1) 16 else 0)) {
-                        c.drawText("… และอีก ${fs.size - shown} รายการ (ดูรายงานเหตุการณ์ฉบับเต็ม)", M + 6, y + 13, paint(9f, color = GREY))
-                        y += 18; break
-                    }
-                    cells.forEachIndexed { ci, l -> if (l != null) c.draw(l, xs[ci] + 6, y + 6) }
-                    chip(c, f.level, xs[2] + 6, y + 5, 8.5f)
-                    y += rh; shown++
-                    if (i < fs.size - 1) c.drawLine(M, y, W - M, y, stroke(HAIR, 0.8f))
-                }
+            val rowH = ((limit - y - 8) / sums.size).coerceIn(14f, 19f)
+            sums.forEachIndexed { i, gs ->
+                val has = gs.count > 0
+                val nameP = paint(9.5f, gs.g.threat && has, if (has) INK else GREY)
+                c.draw(lay1(gs.g.th, nameP, xs[1] - xs[0] - 10), xs[0] + 6, y + (rowH - 13) / 2)
+                c.drawText(if (has) "${gs.count}" else "0", xs[1] + 6, y + rowH / 2 + 4, if (has) paint(9.5f, true) else np)
+                if (has && gs.level != Level.INFO) chip(c, gs.level, xs[2] + 6, y + (rowH - 13) / 2, 8.5f)
+                else c.drawText(if (has) "ปกติ" else "ไม่พบ", xs[2] + 6, y + rowH / 2 + 4, np)
+                val note = gs.note + if (has && gs.g !in o.groups) " · ไม่แสดงรายละเอียด" else ""
+                c.draw(lay1(note, if (has) cp else np, xs[4] - xs[3] - 10), xs[3] + 6, y + (rowH - 13) / 2)
+                y += rowH
+                if (i < sums.size - 1) c.drawLine(M, y, W - M, y, stroke(HAIR, 0.8f))
             }
             c.drawRoundRect(RectF(M, top, W - M, y), 6f, 6f, stroke(LINE, 1f))
             y += 12
@@ -394,13 +489,15 @@ object MissionReport {
         doc.finishPage(page)
 
         var pageNo = 2
+        if (o.details) pageNo = detailPages(doc, o, pageNo)
 
         // ---------- ภาคผนวก: สิ่งที่เจอทั้งหมด (V6.1) ----------
         if (o.appendix) {
             val targetIds = Findings.log.value.values.flatMap { it.sigIds }.toSet()
             val reg = GeoStore.registry.value
             val all = Hub.seenEver.value.values.map { SigClass.of(it, reg, emptyList()) }
-                .sortedWith(compareBy<SigView> { it.cat.ordinal }.thenByDescending { it.sig.maxLevel })
+                .filter { Groups.of(it) in o.groups }
+                .sortedWith(compareBy<SigView> { Groups.of(it).ordinal }.thenBy { it.cat.ordinal }.thenByDescending { it.sig.maxLevel })
             val cap = 400
             val rows = all.take(cap)
             val pct = floatArrayOf(0.15f, 0.21f, 0.19f, 0.11f, 0.07f, 0.12f, 0.15f)
@@ -419,7 +516,8 @@ object MissionReport {
                 if (first) {
                     c2.drawText("ภาคผนวก: สิ่งที่เจอทั้งหมด (${all.size} รายการ)", M, yy, paint(13f, true, NAVY)); yy += 14
                     c2.drawText(
-                        if (all.size > cap) "แสดง $cap รายการแรก เรียงตามประเภท/ความแรง — ฉบับเต็มดูไฟล์ CSV" else "เรียงตามประเภท แล้วตามความแรงสูงสุด",
+                        (if (all.size > cap) "แสดง $cap รายการแรก — ฉบับเต็มดูไฟล์ CSV" else "แยกตามกลุ่มคลื่น แล้วเรียงตามความแรงสูงสุด") +
+                            " · เฉพาะกลุ่มที่เลือก",
                         M, yy, paint(8.5f, color = GREY),
                     ); yy += 10
                 } else { c2.drawText("ภาคผนวก: สิ่งที่เจอทั้งหมด (ต่อ)", M, yy, paint(10f, true, NAVY)); yy += 8 }
@@ -428,7 +526,17 @@ object MissionReport {
                 yy += 16
             }
             newPage(true)
+            var lastG: RGroup? = null
             rows.forEach { v ->
+                val g = Groups.of(v)
+                if (g != lastG) {
+                    if (yy + 32 > H - 36) newPage(false)
+                    val c3 = cv!!
+                    val n = all.count { Groups.of(it) == g }
+                    c3.drawRect(M, yy + 2, W - M, yy + 16, fill(HAIR))
+                    c3.drawText("▸ ${g.th} · $n", M + 4, yy + 13, paint(8.8f, true, NAVY))
+                    yy += 17; lastG = g
+                }
                 if (yy + 14 > H - 36) newPage(false)
                 val c2 = cv!!
                 val s = v.sig

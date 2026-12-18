@@ -144,7 +144,7 @@ object Translate {
         }
         // 2) ภาษาที่ ML Kit ไม่รองรับ (เขมร/ลาว/พม่า) → Google Cloud ก่อน
         if (Gt.hasKey()) return runCatching { Gt.translate(text, srcTag, dstTag) }
-            .getOrElse { if (Ai.hasKey()) aiTranslate(text, dstTag) else "(Google แปลไม่ได้: ${it.message})" }
+            .getOrElse { if (Ai.hasKey()) aiTranslate(text, dstTag) else "(${it.message})" }
         // 3) สำรอง: AI
         if (Ai.hasKey()) return aiTranslate(text, dstTag)
         return "(ภาษานี้แปลในเครื่องไม่ได้ — ใส่ Google Cloud key ในแท็บ ตั้งค่า เพื่อแปล เขมร/ลาว/พม่า)"

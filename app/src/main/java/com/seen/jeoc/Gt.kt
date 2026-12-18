@@ -24,10 +24,33 @@ object Gt {
         else -> tag.substringBefore('-').lowercase()
     }
 
+    /** V6.3: ข้อผิดพลาดล่าสุด (ภาษาไทยสั้นๆ) ให้หน้าแปลภาษาแสดง · null = ปกติ */
+    val lastError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** แปลงข้อผิดพลาดของ Google เป็นข้อความไทยที่บอกวิธีแก้ */
+    fun friendly(code: Int, msg: String): String {
+        val m = msg.lowercase()
+        return when {
+            code == 401 && m.contains("api keys are not supported") ->
+                "คีย์ผิดชนิด — ต้องใช้ API key ที่ขึ้นต้น AIza… (ตอนสร้างห้ามติ๊ก service account)"
+            code == 401 -> "คีย์ใช้ไม่ได้ (401) — สร้าง API key ใหม่ใน Google Cloud"
+            m.contains("api key not valid") || m.contains("api_key_invalid") -> "คีย์ไม่ถูกต้อง — ตรวจว่าคัดลอกครบ ขึ้นต้น AIza…"
+            m.contains("billing") -> "โปรเจกต์ Google Cloud ยังไม่ได้เปิด Billing"
+            m.contains("has not been used") || m.contains("is disabled") || m.contains("service_disabled") ->
+                "ยังไม่ได้เปิด Cloud Translation API ในโปรเจกต์"
+            code == 403 -> "คีย์ถูกจำกัดสิทธิ์ — ตั้ง API restrictions ให้ใช้ Cloud Translation API"
+            code == 429 -> "ใช้เกินโควตาของ Google — ลองใหม่ภายหลัง"
+            else -> "Google แปลไม่ได้ (HTTP $code)"
+        }
+    }
+
     /** คืนคำแปล หรือโยน IOException เมื่อผิดพลาด */
     suspend fun translate(text: String, srcTag: String, dstTag: String): String =
         withContext(Dispatchers.IO) {
             if (!hasKey()) throw IOException("ยังไม่ได้ใส่ Google Cloud key")
+            if (!Prefs.gtKey.trim().startsWith("AIza")) {
+                lastError.value = "คีย์ที่ใส่ไม่ใช่ API key แบบ AIza… — อาจผิดชนิด"
+            }
             val src = code(srcTag); val dst = code(dstTag)
             if (src == dst) return@withContext text
             val key = URLEncoder.encode(Prefs.gtKey, "UTF-8")
@@ -51,8 +74,11 @@ object Gt {
                 val msg = runCatching {
                     JSONObject(resp).getJSONObject("error").getString("message")
                 }.getOrDefault(resp.take(200))
-                throw IOException("HTTP $codeHttp: $msg")
+                val f = friendly(codeHttp, msg)
+                lastError.value = f
+                throw IOException(f)
             }
+            lastError.value = null
             JSONObject(resp)
                 .getJSONObject("data")
                 .getJSONArray("translations")

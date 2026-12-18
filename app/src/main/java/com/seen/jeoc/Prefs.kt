@@ -90,4 +90,10 @@ object Prefs {
     var droneSeen: String get() = str("droneSeen", ""); set(v) = put("droneSeen", v)
     /** ใส่ MAC ของอุปกรณ์บุคคลทั่วไปในรายงาน (ค่าเริ่มต้นปิด — เฉพาะเป้าหมาย/ต้องสงสัย) */
     var bystanderMac: Boolean get() = bool("bystanderMac", false); set(v) = put("bystanderMac", v)
+    /** V6.3 กลุ่มคลื่นที่ใส่ในรายงาน (ชื่อ RGroup คั่นด้วย , · ว่าง = ค่าเริ่มต้น) */
+    var reportGroups: String get() = str("reportGroups", ""); set(v) = put("reportGroups", v)
+    /** V6.3 แนบบรรทัดสรุปตามกลุ่มในรายงานด่วน */
+    var quickGroups: Boolean get() = bool("quickGroups", true); set(v) = put("quickGroups", v)
+    /** V6.3 เช็กลิสต์ความเสี่ยงอุปกรณ์ของหน่วย (ลำดับข้อที่ผ่าน คั่นด้วย ,) */
+    var checklist: String get() = str("checklist", ""); set(v) = put("checklist", v)
 }
