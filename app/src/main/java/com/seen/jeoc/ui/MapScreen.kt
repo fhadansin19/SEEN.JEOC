@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -145,6 +146,8 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
         val f = Locator.fixes.value[s.id]
         if (f != null) return@mapNotNull Emit(s.id, s.name, s.band, f.lat, f.lon, f.radiusM, s.level, s.kind, s.id in reg, s.tracker, f.quality + " • " + f.method, f.n)
         val e = GeoStore.estimate(s) ?: return@mapNotNull null
+        // V6.4: เสาโทรศัพท์ไม่มีพิกัดจริง — ไม่วางหมุดที่ตำแหน่งเราเอง (แสดงเมื่อประมาณจากหลายจุดได้แล้วเท่านั้น)
+        if (s.band == Band.CELL && !e.located) return@mapNotNull null
         Emit(s.id, s.name, s.band, e.lat, e.lon, e.radiusM, s.level, s.kind, s.id in reg, s.tracker, e.quality, e.n)
     }
     val drones = if ("drone" in layers) Hub.drones.value.values.mapNotNull { d ->
@@ -212,7 +215,7 @@ class SceneOverlay : Overlay() {
         if (shadow) return
         val s = scene
         hits.clear()
-        val accent = 0xFF00E5FF.toInt()
+        val accent = 0xFF4AA8FF.toInt()
 
         // 1) เส้นทางของเรา ระบายสีตามความแรง GNSS (หาโซนรบกวน)
         if (s.showTrack && s.track.size > 1) {
@@ -305,14 +308,23 @@ class SceneOverlay : Overlay() {
 
         // 4) แหล่งสัญญาณที่ประมาณตำแหน่งได้
         val zoom = mv.zoomLevelDouble
+        // V6.4: ป้ายชื่อไม่ซ้อนกัน — วางจากสัญญาณสำคัญ/แรงก่อน ป้ายที่ชนจะไม่แสดง
+        val placed = ArrayList<android.graphics.RectF>()
+        fun freeLabel(t: String, x: Float, y: Float, size: Float, force: Boolean): Boolean {
+            txt.textSize = size
+            val r = android.graphics.RectF(x - 4, y - size, x + txt.measureText(t) + 4, y + size * 0.3f)
+            if (!force && placed.any { android.graphics.RectF.intersects(it, r) }) return false
+            placed += r; return true
+        }
+        s.emits.firstOrNull { it.id == s.selected }?.let { e0 -> val q0 = pt(mv, e0.lat, e0.lon); freeLabel(e0.name.take(18), q0.x + 26f, q0.y + 9f, 30f, true) }
         val ordered = s.emits.sortedBy { it.level }
         for (e in ordered) {
             val q = pt(mv, e.lat, e.lon)
             val x = q.x.toFloat(); val y = q.y.toFloat()
             val sel = e.id == s.selected
             val base = when {
-                e.kind == Kind.DRONE -> 0xFFFF1744.toInt()
-                e.kind == Kind.SUSPECT || e.tracker -> 0xFFFFA000.toInt()
+                e.kind == Kind.DRONE -> 0xFFFF8A8F.toInt()   // ตำแหน่งประมาณ (แดงอ่อน กลวง) · Remote ID = แดงทึบ
+                e.kind == Kind.SUSPECT || e.tracker -> 0xFFE6EAF2.toInt()
                 e.registered -> 0xFF9E9E9E.toInt()
                 else -> colors[e.band] ?: 0xFFFFFFFF.toInt()
             }
@@ -325,14 +337,15 @@ class SceneOverlay : Overlay() {
             }
             val sz = if (sel) 20f else if (e.kind != Kind.NORMAL) 16f else 11f
             val d = Path().apply { moveTo(x, y - sz); lineTo(x + sz, y); lineTo(x, y + sz); lineTo(x - sz, y); close() }
-            if (e.registered && e.kind == Kind.NORMAL) {
+            if ((e.registered && e.kind == Kind.NORMAL) || e.kind == Kind.DRONE) {
                 p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = base; c.drawPath(d, p)
             } else {
                 p.style = Paint.Style.FILL; p.color = base; c.drawPath(d, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0xCC000000.toInt(); c.drawPath(d, p)
             }
             if (sel || e.kind != Kind.NORMAL || (zoom >= 17 && e.level > -70)) {
-                label(c, e.name.take(18), x + sz + 6, y + 9, if (sel) accent else base, if (sel) 30f else 24f)
+                val t = e.name.take(18)
+                if (sel || freeLabel(t, x + sz + 6, y + 9, 24f, false)) label(c, t, x + sz + 6, y + 9, if (sel) accent else base, if (sel) 30f else 24f)
             }
             hits += Triple(e.id, x, y)
         }
@@ -575,10 +588,10 @@ fun MapTab() {
 
             // ปุ่มควบคุมแผนที่ (มุมขวาบน 4 ปุ่ม)
             Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoundBtn(if (follow) "◉" else "◎", follow) { follow = true; me?.let { goTo(it.lat, it.lon); follow = true } }
-                RoundBtn("🗺", false) { style = (style + 1) % 4; Prefs.mapStyle = style; msg = "แผนที่: ${STYLE_NAMES[style]}" }
-                RoundBtn("📡", sweepOn) { sweepOn = !sweepOn; Prefs.mapSweep = sweepOn }
-                RoundBtn("⇪", false) {
+                RoundBtn(Ico.target, "ตามตำแหน่งเรา", follow) { follow = true; me?.let { goTo(it.lat, it.lon); follow = true } }
+                RoundBtn(Ico.map, "เปลี่ยนแบบแผนที่", false) { style = (style + 1) % 4; Prefs.mapStyle = style; msg = "แผนที่: ${STYLE_NAMES[style]}" }
+                RoundBtn(Ico.radar, "แสดงลำแสงกวาด", sweepOn) { sweepOn = !sweepOn; Prefs.mapSweep = sweepOn }
+                RoundBtn(Ico.export, "ส่งออก KML", false) {
                     val f = File(ctx.cacheDir, "SEEN_JEOC_map.kml")
                     f.writeText(GeoStore.kml())
                     shareFile(ctx, f, "application/vnd.google-earth.kml+xml")
@@ -611,7 +624,7 @@ fun MapTab() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val unread = events.count { it.sev != Sev.INFO && System.currentTimeMillis() - it.t < 600_000 }
-                        listOf("สถานะ", "เป้า ${scene.emits.size}", "อากาศยาน ${planes.size}", "แจ้งเตือน" + if (unread > 0) " $unread" else "", "สัญลักษณ์", "เขต/เฝ้าระวัง")
+                        listOf("สถานะ", "เป้า ${scene.emits.size}", "อากาศยาน ${planes.size}", "เหตุการณ์" + if (unread > 0) " $unread" else "", "สัญลักษณ์", "เขต/เฝ้าระวัง")
                             .forEachIndexed { i, n -> MapChip(n, open && panel == i) { if (open && panel == i) open = false else { panel = i; open = true } } }
                     }
                     if (open) when (panel) {
@@ -635,24 +648,24 @@ private fun MapChip(text: String, on: Boolean, onClick: () -> Unit) {
     val pal = LocalPal.current
     Text(
         text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        color = if (on) Color.Black else pal.text,
+        color = if (on) pal.onAccent else pal.text,
         modifier = Modifier.clip(RoundedCornerShape(14.dp))
-            .background(if (on) Color(0xFFFFC400) else pal.panel)
-            .border(1.dp, Color(0xFFFFC400), RoundedCornerShape(14.dp))
+            .background(if (on) pal.accent else pal.card)
+            .border(1.dp, if (on) pal.accent else pal.border, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
 
 @Composable
-private fun RoundBtn(icon: String, on: Boolean, onClick: () -> Unit) {
+private fun RoundBtn(icon: ImageVector, desc: String, on: Boolean, onClick: () -> Unit) {
     val pal = LocalPal.current
     Box(
-        Modifier.size(40.dp).clip(CircleShape)
-            .background(if (on) Color(0xFFFFC400) else pal.panel.copy(alpha = 0.92f))
-            .border(1.dp, Color(0xFFFFC400), CircleShape)
-            .clickable(onClick = onClick),
+        Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (on) pal.accent else pal.card.copy(alpha = 0.94f))
+            .border(1.dp, if (on) pal.accent else pal.border, RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(icon, fontSize = 17.sp, color = if (on) Color.Black else pal.text) }
+    ) { Ic(icon, if (on) pal.onAccent else pal.text, 20.dp) }
 }
 
 @Composable
@@ -813,7 +826,7 @@ private fun HuntPanel(id: String, s: Sig?, scene: Scene, me: MyLoc?, heading: Fl
     MapCard(Color(0xF0101A10)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("🎯 โหมดล่าหา", fontSize = 11.sp, color = Color(0xFFFFC400), fontWeight = FontWeight.Bold)
+                Text("🎯 โหมดล่าหา", fontSize = 11.sp, color = Color(0xFFD4AF61), fontWeight = FontWeight.Bold)
                 Text(s?.name ?: id, fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (!fresh) "สัญญาณหาย — ถอยกลับทางเดิม" else if (trend > 2) "▲ แรงขึ้น — มาถูกทาง" else if (trend < -2) "▼ อ่อนลง — เปลี่ยนทิศ" else "● คงที่ — ลองเดินทิศอื่น",
@@ -836,9 +849,9 @@ private fun HuntPanel(id: String, s: Sig?, scene: Scene, me: MyLoc?, heading: Fl
                     drawCircle(Color(0x33FFFFFF))
                     rotate(rel) {
                         val w = size.width; val h = size.height
-                        drawLine(Color(0xFFFFC400), Offset(w / 2, h * 0.85f), Offset(w / 2, h * 0.15f), strokeWidth = 7f)
-                        drawLine(Color(0xFFFFC400), Offset(w / 2, h * 0.12f), Offset(w * 0.3f, h * 0.35f), strokeWidth = 7f)
-                        drawLine(Color(0xFFFFC400), Offset(w / 2, h * 0.12f), Offset(w * 0.7f, h * 0.35f), strokeWidth = 7f)
+                        drawLine(Color(0xFFD4AF61), Offset(w / 2, h * 0.85f), Offset(w / 2, h * 0.15f), strokeWidth = 7f)
+                        drawLine(Color(0xFFD4AF61), Offset(w / 2, h * 0.12f), Offset(w * 0.3f, h * 0.35f), strokeWidth = 7f)
+                        drawLine(Color(0xFFD4AF61), Offset(w / 2, h * 0.12f), Offset(w * 0.7f, h * 0.35f), strokeWidth = 7f)
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -881,17 +894,17 @@ private fun TargetList(scene: Scene, sigs: Map<String, Sig>, reg: Set<String>, o
     val pal = LocalPal.current
 
     // จัดกลุ่มเป้าตามชนิด เพื่อหาง่ายกว่าลิสต์ยาว ๆ
-    data class Grp(val key: String, val icon: String, val label: String, val threat: Boolean)
+    data class Grp(val key: String, val icon: ImageVector, val label: String, val threat: Boolean)
     fun groupOf(e: Emit): Grp = when {
-        e.kind == Kind.DRONE -> Grp("drone", "🚁", "โดรน & รีโมต", true)
-        e.kind == Kind.SUSPECT -> Grp("suspect", "👁", "ต้องสงสัย / ดักฟัง", true)
-        e.tracker -> Grp("track", "📍", "อุปกรณ์ติดตาม (AirTag/แท็ก)", true)
-        e.band == Band.WIFI24 -> Grp("w24", "📶", "Wi-Fi 2.4 GHz", false)
-        e.band == Band.WIFI5 -> Grp("w5", "📶", "Wi-Fi 5 GHz", false)
-        e.band == Band.WIFI6 -> Grp("w6", "📶", "Wi-Fi 6 GHz", false)
-        e.band == Band.BLE -> Grp("ble", "🎧", "Bluetooth (หูฟัง/นาฬิกา/มือถือ)", false)
-        e.band == Band.CELL -> Grp("cell", "📡", "เซลลูลาร์", false)
-        else -> Grp("other", "•", "อื่น ๆ", false)
+        e.kind == Kind.DRONE -> Grp("drone", Ico.drone, "โดรน / รีโมต", true)
+        e.kind == Kind.SUSPECT -> Grp("suspect", Ico.cam, "กล้อง / ดักฟัง", true)
+        e.tracker -> Grp("track", Ico.pin, "อุปกรณ์ติดตาม (แท็ก)", true)
+        e.band == Band.WIFI24 -> Grp("w24", Ico.wifi, "Wi‑Fi 2.4 GHz", false)
+        e.band == Band.WIFI5 -> Grp("w5", Ico.wifi, "Wi‑Fi 5 GHz", false)
+        e.band == Band.WIFI6 -> Grp("w6", Ico.wifi, "Wi‑Fi 6 GHz", false)
+        e.band == Band.BLE -> Grp("ble", Ico.bt, "Bluetooth อุปกรณ์ส่วนตัว", false)
+        e.band == Band.CELL -> Grp("cell", Ico.radar, "เสาโทรศัพท์ (ประมาณจากหลายจุด)", false)
+        else -> Grp("other", Ico.list, "ไม่ทราบประเภท", false)
     }
     val order = listOf("drone", "suspect", "track", "w24", "w5", "w6", "ble", "cell", "other")
     val grouped = scene.emits.groupBy { groupOf(it).key }
@@ -926,7 +939,7 @@ private fun TargetList(scene: Scene, sigs: Map<String, Sig>, reg: Set<String>, o
                         }.padding(vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(g.icon, fontSize = 16.sp)
+                        Ic(g.icon, if (g.threat) pal.danger else pal.dim, 18.dp)
                         Text(
                             "  ${g.label}", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             color = if (g.threat) pal.of(0xFFFF6B6D) else pal.text, modifier = Modifier.weight(1f),
@@ -962,7 +975,7 @@ private fun AlertList(events: List<com.seen.jeoc.Event>) {
     val pal = LocalPal.current
     val list = events.filter { it.sev != Sev.INFO }.take(60)
     MapCard {
-        Text("แจ้งเตือน ${list.size}", fontWeight = FontWeight.Bold, color = pal.text)
+        Text("เหตุการณ์ ${list.size}", fontWeight = FontWeight.Bold, color = pal.text)
         if (list.isEmpty()) Text("ยังไม่มี", fontSize = 12.sp, color = pal.dim)
         LazyColumn(Modifier.heightIn(max = 260.dp)) {
             items(list) { ev ->
@@ -1032,7 +1045,7 @@ private fun DfPanel(id: String, s: Sig?, heading: Float?) {
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("🧭 หมุนหาทิศ", fontSize = 13.sp, color = Color(0xFFFFC400), fontWeight = FontWeight.Bold)
+                Text("🧭 หมุนหาทิศ", fontSize = 13.sp, color = Color(0xFFD4AF61), fontWeight = FontWeight.Bold)
                 Text(s?.name ?: id, fontSize = 13.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     "ถือเครื่องแนบอก หน้าจอหันเข้าหาตัว แล้วหมุนตัวช้า ๆ 1 รอบ (~30 วินาที) ร่างกายจะบังสัญญาณด้านหลัง ทิศที่แรงสุดคือทิศของเป้า",

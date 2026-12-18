@@ -96,4 +96,8 @@ object Prefs {
     var quickGroups: Boolean get() = bool("quickGroups", true); set(v) = put("quickGroups", v)
     /** V6.3 เช็กลิสต์ความเสี่ยงอุปกรณ์ของหน่วย (ลำดับข้อที่ผ่าน คั่นด้วย ,) */
     var checklist: String get() = str("checklist", ""); set(v) = put("checklist", v)
+    /** V6.4 โหมดพื้นที่: 0 ชุมชน · 1 ที่ตั้งหน่วย · 2 ชายแดน */
+    var areaMode: Int get() = int("areaMode", 1); set(v) = put("areaMode", v)
+    /** V6.4 เวลาสแกนเป้าหมาย (นาที) */
+    var targetMin: Int get() = int("targetMin", 15); set(v) = put("targetMin", v)
 }

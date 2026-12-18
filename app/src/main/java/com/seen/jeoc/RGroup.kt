@@ -24,6 +24,8 @@ data class GroupSum(
     val note: String,
     val findings: List<Finding>,
     val devices: List<SigView>,
+    /** V6.4: สัญญาณที่เข้ามาใหม่ระหว่างตั้งรับ (ป้าย "ใหม่" — ไม่ใช่ระดับภัย) */
+    val fresh: Int = 0,
 )
 
 object Groups {
@@ -66,15 +68,21 @@ object Groups {
     fun summary(session: Boolean = true): List<GroupSum> {
         val reg = GeoStore.registry.value
         val now = System.currentTimeMillis()
-        val fs = if (session) Findings.log.value.values.toList() else Findings.list.value
-        val sigs = if (session) Hub.seenEver.value.values.toList()
-            else Hub.signals.value.values.filter { now - it.seen < Hub.windowOf(it.band) * 2 }
+        // V6.4: ไม่นับรายการที่เจ้าหน้าที่ "ตรวจแล้วไม่ใช่"
+        val fs = (if (session) Findings.log.value.values.toList() else Findings.list.value).filter { !Review.cleared(it.id) }
+        val sigs = if (session) Hub.seenEver.value.values.toList() else Hub.signals.value.values.toList()
         val views = sigs.map { SigClass.of(it, reg, if (session) emptyList() else Findings.list.value) }
-        val fBy = fs.groupBy { of(it) }
+        val freshIds = fs.filter { it.type == FType.NEWSIG }.flatMap { it.sigIds }.toSet()
+        val fBy = fs.filter { it.type != FType.NEWSIG }.groupBy { of(it) }
         val vBy = views.groupBy { of(it) }
-        return RGroup.entries.map { g ->
+        return RGroup.entries.map { g -> groupOne(g, fBy, vBy, freshIds, session, fs) }
+    }
+
+    private fun groupOne(g: RGroup, fBy: Map<RGroup, List<Finding>>, vBy: Map<RGroup, List<SigView>>, freshIds: Set<String>, session: Boolean, fs: List<Finding>): GroupSum {
+        return run {
             val gf = fBy[g].orEmpty().filter { it.type != FType.AIRCRAFT }.sortedBy { it.firstSeen }
             val gv = vBy[g].orEmpty().sortedWith(compareByDescending<SigView> { it.level.rank }.thenByDescending { it.sig.maxLevel })
+            val fr = gv.count { it.sig.id in freshIds }
             val flagged = gf.filter { it.level != Level.INFO }
             val lvl = (gf.map { it.level } + gv.map { it.level }).maxByOrNull { it.rank } ?: Level.INFO
             when (g) {
@@ -115,7 +123,7 @@ object Groups {
                     if (gv.isEmpty()) "ไม่พบ" else gv.take(3).joinToString(" · ") { "${it.sig.name.ifBlank { it.sig.cat }} ${it.sig.maxLevel.toInt()} dBm" }, gf, gv)
                 RGroup.UNKNOWN -> GroupSum(g, gv.size + gf.size, lvl,
                     if (gv.isEmpty() && gf.isEmpty()) "ไม่พบ" else "ยังระบุไม่ได้ · แรงสุด ${gv.maxOfOrNull { it.sig.maxLevel.toInt() } ?: "—"} dBm", gf, gv)
-            }
+            }.copy(fresh = fr)
         }
     }
 

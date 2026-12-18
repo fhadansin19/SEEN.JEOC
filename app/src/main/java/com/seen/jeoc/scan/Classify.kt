@@ -71,7 +71,15 @@ object Classify {
             vendor = companies[id] ?: "ผู้ผลิต 0x%04X".format(id)
             if (id == 0x004C && data != null && data.isNotEmpty()) {
                 when (data[0].toInt() and 0xFF) {
-                    0x12 -> { cat = "Apple Find My (AirTag/อุปกรณ์ที่ถูกตามหา)"; tracker = true }
+                    // V6.4: Find My (0x12) ส่งจากอุปกรณ์ Apple ทั่วไปด้วย — แยกตามบิตชนิดอุปกรณ์ใน status byte
+                    0x12 -> {
+                        val st = if (data.size > 2) data[2].toInt() and 0x30 else -1
+                        when (st) {
+                            0x10 -> { cat = "AirTag (แท็กติดตาม)"; tracker = true }
+                            0x30 -> { cat = "แท็กติดตาม Find My (อุปกรณ์เสริม)"; tracker = true }
+                            else -> cat = "เครือข่าย Find My (อุปกรณ์ Apple ทั่วไป)"
+                        }
+                    }
                     0x07 -> cat = "หูฟัง Apple"
                     0x10 -> cat = "อุปกรณ์ Apple (iPhone/iPad/Mac)"
                     0x02 -> cat = "iBeacon"

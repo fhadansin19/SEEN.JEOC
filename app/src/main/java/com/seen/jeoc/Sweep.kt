@@ -28,8 +28,8 @@ object Sweep {
     val trail = MutableStateFlow<List<Float>>(emptyList())
 
     val camName = Regex(
-        // V6.3: เพิ่มยี่ห้อกล้อง/NVR/IoT ที่พบบ่อยในไทย (ฐานออฟไลน์ ปรับได้จากข้อมูลฝ่ายไซเบอร์)
-        "HIK|DAHUA|IPC|CAM|EZVIZ|IMOU|V380|TAPO|YI_|DVR|NVR|WYZE|YOOSEE|ICSEE|CAMHI|LOOKCAM|HDWIFI|HD-WIFI|HD_WIFI|MINIDV|SPY|P2P|JX-|BK72|ESP[-_]|" +
+        // V6.4: CAM ไม่นับ CAMP/CAMPUS/CAMBODIA/CAMRY ฯลฯ · V6.3: เพิ่มยี่ห้อกล้อง/NVR/IoT ที่พบบ่อยในไทย (ฐานออฟไลน์ ปรับได้จากข้อมูลฝ่ายไซเบอร์)
+        "HIK|DAHUA|IPC|CAM(?!P|BOD|EL|RY|ILLE|BRIDGE|ARO)|EZVIZ|IMOU|V380|TAPO|YI_|DVR|NVR|WYZE|YOOSEE|ICSEE|CAMHI|LOOKCAM|HDWIFI|HD-WIFI|HD_WIFI|MINIDV|SPY|P2P|JX-|BK72|ESP[-_]|" +
             "UNIVIEW|UNV[-_]|TIANDY|XMEYE|HIVIEW|JOOAN|EYE4|REOLINK|IMILAB|MIJIA|ANNKE|HISEEU|VICOHOME|AOSU|EUFY|CLOUDEDGE|LITOKAM|HIKVISION|WATASHI|PSI[-_]|INFOSAT|TUYA[-_]?CAM|SMARTLIFE[-_]?CAM",
     )
     private val recName = Regex("REC|VOICE|AUDIO|RECORDER|SPY|BUG|MIC|LISTEN|DICTA")

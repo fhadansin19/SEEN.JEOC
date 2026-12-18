@@ -12,8 +12,8 @@ android {
         applicationId = "com.seen.jeoc"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "6.3"
+        versionCode = 19
+        versionName = "6.4"
         // ชื่อแอป (ใต้ไอคอน) เปลี่ยนตามเวอร์ชันอัตโนมัติทุกครั้งที่อัปเดต
         resValue("string", "app_name", "SEEN.JEOC V$versionName")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

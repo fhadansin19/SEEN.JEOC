@@ -31,7 +31,7 @@ object SigClass {
     fun mac(id: String): String = id.substringAfter('-').uppercase()
 
     /** อุปกรณ์นี้นับเป็นเป้าหมาย/ต้องสงสัยหรือไม่ (ใช้ตัดสินว่าแสดง MAC เต็มในรายงานได้) */
-    fun isTarget(v: SigView) = v.level != Level.INFO || v.cat == SigCat.DRONE || v.cat == SigCat.TRACKER
+    fun isTarget(v: SigView) = v.level != Level.INFO || v.cat == SigCat.DRONE   // V6.4: แท็กที่ไม่ได้ตามเรามา = บุคคลทั่วไป (ปิดบัง MAC)
 
     fun of(s: Sig, reg: Set<String> = GeoStore.registry.value, findings: List<Finding> = Findings.list.value): SigView {
         val up = s.name.uppercase()
@@ -48,7 +48,8 @@ object SigClass {
             s.band == Band.BLE && s.randomMac -> SigCat.PERSONAL to "ต่ำ"
             else -> SigCat.UNKNOWN to "ต่ำ"
         }
-        val f = findings.firstOrNull { s.id in it.sigIds }
+        // V6.4: "สัญญาณใหม่" ไม่ใช่ระดับภัยของอุปกรณ์ — แสดงเป็นป้าย "ใหม่" แยกต่างหาก
+        val f = findings.firstOrNull { s.id in it.sigIds && it.type != FType.NEWSIG }
         val sus = Sweep.suspects.value.firstOrNull { it.id == s.id }
         val (lvl, why) = when {
             s.id in reg -> Level.INFO to "อยู่ในทะเบียนฝ่ายเรา/รู้จักแล้ว"
@@ -67,11 +68,31 @@ object SigClass {
 
     /** สัญญาณทั้งหมดที่ยังเห็นอยู่ จัดประเภทแล้ว */
     fun current(): List<SigView> {
-        val now = System.currentTimeMillis()
         val reg = GeoStore.registry.value
         val fs = Findings.list.value
-        return Hub.signals.value.values
-            .filter { now - it.seen < Hub.windowOf(it.band) * 2 }
-            .map { of(it, reg, fs) }
+        // V6.4: นับจากชุดเดียวกับหน้า "สัญญาณ" เพื่อให้ตัวเลขทุกหน้าตรงกัน
+        return Hub.signals.value.values.map { of(it, reg, fs) }
     }
+}
+
+
+/** V6.4 — ปิดข้อมูลส่วนบุคคลในรายงาน (PDPA) */
+object Privacy {
+    private val personal = Regex("ของ|IPHONE|GALAXY|OPPO|VIVO|REDMI|XIAOMI|POCO|REALME|HUAWEI|PIXEL|INFINIX|'S |’S |ANDROIDAP|HOTSPOT", RegexOption.IGNORE_CASE)
+
+    /** ชื่อ Wi‑Fi/อุปกรณ์ที่อาจมีชื่อคน → เหลือคำนำหน้า 3 ตัว + … */
+    fun name(n: String, cat: SigCat?): String {
+        if (n.isBlank() || n.startsWith("(")) return n
+        val p = cat == SigCat.PERSONAL || personal.containsMatchIn(n)
+        return if (p) n.take(3).trimEnd() + "…" else n
+    }
+}
+
+/** V6.4 — ผลการทบทวนของเจ้าหน้าที่ก่อนออกรายงาน: "ok" = ยืนยันแล้ว · "no" = ตรวจแล้วไม่ใช่ */
+object Review {
+    val verdict = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>(emptyMap())
+    fun set(id: String, v: String?) { verdict.value = if (v == null) verdict.value - id else verdict.value + (id to v) }
+    fun cleared(id: String) = verdict.value[id] == "no"
+    fun confirmed(id: String) = verdict.value[id] == "ok"
+    fun clear() { verdict.value = emptyMap() }
 }

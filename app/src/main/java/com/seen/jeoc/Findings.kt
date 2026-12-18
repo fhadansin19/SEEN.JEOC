@@ -325,20 +325,27 @@ object Findings {
         }
 
         // ---------- ดักฟัง / กล้องแอบถ่าย ----------
-        Sweep.suspects.value.forEach { s ->
-            val id = "bug-" + s.id
+        // V6.4: รวม BSSID ของเครื่องเดียวกัน (ชื่อเดียวกันต่างย่าน / MAC ติดกัน) เป็นรายการเดียว
+        fun devKey(x: Sweep.Suspect): String {
+            val base = x.name.uppercase().replace(Regex("[ _-]?(2\\.?4\\s?G(HZ)?|5\\s?G(HZ)?|6\\s?G(HZ)?|EXT)$"), "").trim()
+            return if (base.isNotBlank() && !base.startsWith("(")) "n:$base" else "m:" + macOf(x.id).drop(3).dropLast(3)
+        }
+        Sweep.suspects.value.groupBy { devKey(it) }.values.forEach { grp ->
+            val s = grp.maxByOrNull { it.level }!!
+            val id = "bug-" + grp.minOf { it.id }
             val sig = Hub.signals.value[s.id]
             val pos = sig?.let { posOf(it) }
             // V6.2: ชื่อเข้าข่ายกล้องแต่สัญญาณอ่อนมาก = น่าจะเป็นกล้องบ้าน/ร้านใกล้เคียง → ข้อมูลทั่วไป
             val weakCam = s.kind == Sweep.SKind.CAMERA && s.level < -78
+            val multi = if (grp.size > 1) " · ${grp.size} สัญญาณของเครื่องเดียวกัน" else ""
             out += Finding(
-                id, FType.EAVESDROP, if (weakCam) Level.INFO else Level.SUSPECT, s.kind.th, s.why,
-                listOf(FSource(if (s.band == Band.BLE) SrcKind.BLE else SrcKind.WIFI, s.name, "${s.why} · MAC ${macOf(s.id)}", s.since)),
-                first(id, s.since), now, sig?.hits ?: 1, listOf(s.id), dbm = s.level,
+                id, FType.EAVESDROP, if (weakCam) Level.INFO else Level.SUSPECT, s.kind.th, s.why + multi,
+                grp.map { x -> FSource(if (x.band == Band.BLE) SrcKind.BLE else SrcKind.WIFI, x.name, "${x.why} · MAC ${macOf(x.id)}", x.since) },
+                first(id, grp.minOf { it.since }), now, sig?.hits ?: 1, grp.map { it.id }, dbm = s.level,
                 range = "~" + distWord(s.level), confidence = "ต่ำ",
                 why = if (weakCam) "ชื่อเข้าข่ายกล้อง แต่สัญญาณอ่อน (${s.level.toInt()} dBm) อยู่ไกล — น่าจะเป็นกล้องของบ้าน/ร้านใกล้เคียง ถ้าแรงขึ้นเมื่อเข้าใกล้ห้อง ให้ตรวจหาจุด"
-                    else "คัดกรองจากรูปแบบสัญญาณ — ยังไม่ยืนยัน ต้องตรวจด้วยเครื่องตรวจเฉพาะ", unconfirmed = true,
-                lat = pos?.lat, lon = pos?.lon, posKind = pos?.kind, macs = listOf(macOf(s.id)),
+                    else "คัดกรองจากชื่อ/รูปแบบสัญญาณ — ยังไม่ยืนยัน ต้องตรวจด้วยสายตา/เครื่องตรวจเฉพาะ", unconfirmed = true,
+                lat = pos?.lat, lon = pos?.lon, posKind = pos?.kind, macs = grp.map { macOf(it.id) },
             )
         }
 
@@ -349,7 +356,8 @@ object Findings {
         Hub.signals.value.values.filter { it.band == Band.BLE && it.id !in reg && now - it.seen < 20_000 && out.none { f -> it.id in f.sigIds } }
             .forEach { s ->
                 val cat = SigClass.of(s, reg, emptyList()).cat
-                val candidate = s.tracker || ((cat == SigCat.UNKNOWN || cat == SigCat.CAMERA) && !s.randomMac)
+                // V6.4: อุปกรณ์ Find My ทั่วไปยังถูกเฝ้าดูว่า "ตามเรามา" หรือไม่ (เผื่อเป็นแท็กที่จัดประเภทไม่ได้)
+                val candidate = s.tracker || s.cat.contains("Find My") || ((cat == SigCat.UNKNOWN || cat == SigCat.CAMERA) && !s.randomMac)
                 if (!candidate) return@forEach
                 val m = (now - s.firstSeen) / 60_000
                 val moved = followMeters(s)
@@ -382,6 +390,9 @@ object Findings {
             val base = Guard.baseline.value.orEmpty()
             val fresh = Hub.signals.value.values.filter {
                 it.id !in base && it.id !in reg && it.kind == Kind.NORMAL && !it.tracker &&
+                    // V6.4: เสาโทรศัพท์ใหม่ = ปกติเมื่อเคลื่อนที่ · โหมดชุมชนไม่นับอุปกรณ์ส่วนตัว/Find My ที่เดินผ่าน
+                    it.band != Band.CELL && !it.cat.contains("Find My") &&
+                    !(Prefs.areaMode == 0 && (it.band == Band.BLE || SigClass.of(it, reg, emptyList()).cat == SigCat.PERSONAL)) &&
                     !(it.band == Band.BLE && it.randomMac) && it.level >= Prefs.newSigDbm &&
                     now - it.firstSeen < 600_000 && now - it.seen < Hub.windowOf(it.band) &&
                     out.none { f -> it.id in f.sigIds }
@@ -457,6 +468,7 @@ object Findings {
     }
 
     fun clear() {
+        Review.clear()
         seenMem?.let { saveSeen(System.currentTimeMillis(), force = true) }
         list.value = emptyList(); area.value = Level.INFO; log.value = emptyMap(); trail.value = emptyMap()
         lastIncident.value = 0; dismissed.value = emptySet()

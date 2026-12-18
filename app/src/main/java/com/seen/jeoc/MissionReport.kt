@@ -29,7 +29,7 @@ data class MissionOpts(
     /** ใส่ MAC ของอุปกรณ์บุคคลทั่วไปในภาคผนวก (ค่าเริ่มต้นปิด) */
     val bystanderMac: Boolean = false,
     /** ภาคผนวก: สิ่งที่เจอทั้งหมด (สัญญาณ/อุปกรณ์ทุกตัว) */
-    val appendix: Boolean = true,
+    val appendix: Boolean = false,   // V6.4: ค่าเริ่มต้นปิด — ใช้ไฟล์ CSV แทน
     /** V6.3: หน้ารายละเอียดแยกกลุ่มคลื่น */
     val details: Boolean = true,
     /** V6.3: กลุ่มคลื่นที่ใส่รายละเอียด/ภาคผนวก */
@@ -59,13 +59,15 @@ object MissionReport {
     // ------------------------------------------------------------ ข้อความอัตโนมัติ
 
     fun sessionFindings(): List<Finding> =
-        Findings.log.value.values.filter { it.level != Level.INFO }.sortedBy { it.firstSeen }
+        Findings.log.value.values.filter { it.level != Level.INFO && !Review.cleared(it.id) }.sortedBy { it.firstSeen }
 
     fun maxLevel(): Level = sessionFindings().maxByOrNull { it.level.rank }?.level ?: Level.INFO
 
     private fun gone(f: Finding) = System.currentTimeMillis() - f.lastSeen > 60_000
 
     fun status(f: Finding): String = when {
+        Review.confirmed(f.id) -> "ยืนยันแล้ว (เจ้าหน้าที่)"
+        Review.cleared(f.id) -> "ตรวจแล้วไม่ใช่"
         f.friendly -> "ฝ่ายเรา"
         f.type == FType.EAVESDROP -> if (gone(f)) "ไม่พบแล้ว" else "รอตรวจสอบ"
         f.type == FType.DRONE -> if (gone(f)) "ออกนอกพื้นที่" else "ยังอยู่ในพื้นที่"
@@ -100,7 +102,18 @@ object MissionReport {
         fs.groupBy { it.type }.entries.sortedByDescending { e -> e.value.maxOf { it.level.rank } }.take(2).forEach { (type, g) ->
             val f = g.first()
             out += when (type) {
-                FType.DRONE -> "พบโดรน ${g.size} รายการ บินในพื้นที่ ${dur(f.lastSeen - f.firstSeen)} (${tf(f.firstSeen).take(5)}–${tf(f.lastSeen).take(5)}) · ${status(f)}"
+                // V6.4: เขียนตามหลักฐานจริง — เสียงอย่างเดียว/วิทยุชนิดเดียว ไม่ใช้คำว่า "พบโดรนบิน"
+                FType.DRONE -> {
+                    val rid = g.any { d -> d.sources.any { it.kind == SrcKind.RID } }
+                    val radio = g.any { d -> d.sources.any { it.kind == SrcKind.WIFI || it.kind == SrcKind.BLE } }
+                    val span = "(${tf(f.firstSeen).take(5)}–${tf(f.lastSeen).take(5)})"
+                    when {
+                        rid -> "พบโดรน ${g.size} ลำ (Remote ID ยืนยัน) บินในพื้นที่ ${dur(f.lastSeen - f.firstSeen)} $span · ${status(f)}"
+                        Review.confirmed(f.id) -> "พบโดรน ${g.size} รายการ (เจ้าหน้าที่ยืนยันแล้ว) $span · ${status(f)}"
+                        !radio -> "ได้ยินเสียงคล้ายโดรน (ยังไม่ยืนยัน) $span — อาจเป็นเสียงเครื่องยนต์/เครื่องจักรในพื้นที่"
+                        else -> "พบสัญญาณลักษณะโดรน ${g.size} รายการ (ยังไม่ยืนยัน) $span · ${status(f)}"
+                    }
+                }
                 FType.INTERFERENCE -> "พบคลื่นแทรกแซง/รบกวน ช่วง ${dur(f.lastSeen - f.firstSeen)} · ${status(f)}"
                 FType.GNSS -> "พบ GNSS ผิดปกติ (${f.title}) ช่วง ${dur(f.lastSeen - f.firstSeen)} · ${status(f)}"
                 FType.EAVESDROP -> "พบอุปกรณ์ต้องสงสัย (ดักฟัง/กล้อง) ${g.size} รายการ · ${status(f)}"
@@ -180,7 +193,10 @@ object MissionReport {
         ).joinToString(" ").let { if (it.isBlank()) f.sub else "$it จากจุดตั้ง" }
         val me = GeoStore.fresh()
         val loc = if (hideLoc) "" else buildString {
-            if (f.lat != null && f.lon != null) append("\nพิกัด: %.5f, %.5f (${f.posKind ?: "จุดที่พบ"})".format(f.lat, f.lon))
+            if (f.lat != null && f.lon != null) {
+                append("\nพิกัด: %.5f, %.5f (${f.posKind ?: "จุดที่พบ"})".format(f.lat, f.lon))
+                Mgrs.of(f.lat, f.lon)?.let { append("\nMGRS: $it") }
+            }
             else if (me != null) append("\nพิกัดจุดตั้ง: %.5f, %.5f".format(me.lat, me.lon))
             if (f.macs.isNotEmpty()) append("\nMAC: " + f.macs.distinct().take(3).joinToString(", "))
         }
@@ -278,7 +294,11 @@ object MissionReport {
                 fs.forEach { f ->
                     val detail = (if (o.hideMac) IncidentReport.scrubPublic(f.sub) else f.sub) + if (f.why.isNotBlank()) "\nเหตุผล: ${f.why}" else ""
                     val posMac = buildString {
-                        if (!o.hideLoc && f.lat != null && f.lon != null) append("%.5f, %.5f\n(${f.posKind ?: "จุดที่พบ"})".format(f.lat, f.lon))
+                        if (!o.hideLoc && f.lat != null && f.lon != null) {
+                            append("%.5f, %.5f".format(f.lat, f.lon))
+                            Mgrs.of(f.lat, f.lon)?.let { append("\nMGRS $it") }
+                            append("\n(${f.posKind ?: "จุดที่พบ"})")
+                        }
                         if (!o.hideMac && f.macs.isNotEmpty()) { if (isNotEmpty()) append("\n"); append(f.macs.distinct().take(3).joinToString("\n")) }
                     }.ifBlank { if (o.hideLoc && o.hideMac) "ซ่อน" else "—" }
                     val cells = listOf(
@@ -307,14 +327,15 @@ object MissionReport {
                     y += 16
                 }
                 need(34f); head()
-                val cap = 20
+                val cap = if (gs.g.threat) 20 else 5   // V6.4: กลุ่มสภาพแวดล้อมแสดงแค่ 5 อันดับแรก
+                if (!gs.g.threat) { need(14f); cv!!.drawText("5 อันดับแรก (แรงสุด)", M + 4, y + 10, paint(8.5f, true, GREY)); y += 13 }
                 gs.devices.take(cap).forEach { v ->
                     if (pg == null || y + 14 > H - 40) { newPage(); head() }
                     val c2 = cv!!
                     val sg = v.sig
                     val isT = sg.id in targetIds || SigClass.isTarget(v)
                     val mac = SigClass.mac(sg.id).let { m -> if ((isT && !o.hideMac) || o.bystanderMac) m else "xx:xx:xx:xx:" + m.takeLast(5) }
-                    listOf(sg.name.ifBlank { sg.cat }, mac, sg.band.th.replace("Bluetooth / BLE", "BLE").replace("Wi-Fi ", ""),
+                    listOf(if (o.bystanderMac) sg.name.ifBlank { sg.cat } else Privacy.name(sg.name, v.cat).ifBlank { sg.cat }, mac, sg.band.th.replace("Bluetooth / BLE", "BLE").replace("Wi-Fi ", ""),
                         "${sg.maxLevel.toInt()}", "${v.cat.th} · ${v.why}").forEachIndexed { k, t ->
                         c2.draw(lay1(t, if (k == 0 && v.level != Level.INFO) paint(8.8f, true, RED) else cp, xs[k + 1] - xs[k] - 6), xs[k] + 4, y + 2)
                     }
@@ -368,13 +389,29 @@ object MissionReport {
             "$mission · ${IncidentReport.thaiDate(start)} · ${tf(start).take(5)}–${tf(now).take(5)} น. · พื้นที่ ${place.ifBlank { "[ชื่อพื้นที่]" }} · ผู้รายงาน ${reporter.ifBlank { "[ยศ ชื่อ]" }}",
             paint(9.5f, color = GREY), CW,
         )
-        c.draw(meta, M, y); y += meta.height + 5
+        c.draw(meta, M, y); y += meta.height + 2
+        // V6.4: บริบทพื้นที่ + พิกัด MGRS + เตือนเมื่อสแกนสั้น
+        run {
+            val me = GeoStore.fresh() ?: GeoStore.me.value
+            val mg = me?.let { Mgrs.of(it.lat, it.lon) }
+            val n = Hub.seenEver.value.size
+            val mins = ((now - start) / 60_000).toInt()
+            val mode = listOf("พื้นที่ชุมชน", "ที่ตั้งหน่วย", "แนวชายแดน").getOrElse(Prefs.areaMode) { "ที่ตั้งหน่วย" }
+            val ctxLine = "บริบท: $mode · พบอุปกรณ์/สัญญาณ $n รายการใน ${if (mins < 1) "ไม่ถึง 1" else "$mins"} นาที" +
+                (if (mg != null && !o.hideLoc) " · จุดตั้ง MGRS $mg" else "")
+            val cl = lay(ctxLine, paint(9f, color = GREY), CW); c.draw(cl, M, y); y += cl.height + 1
+            if (now - start < 5 * 60_000) {
+                val wl = lay("หมายเหตุ: ระยะเวลาสแกนสั้น (ไม่ถึง 5 นาที) — ผลอาจยังไม่ครบ ควรสแกน 10–15 นาทีและเปลี่ยนจุด 3 จุด", paint(9f, true, RED), CW)
+                c.draw(wl, M, y); y += wl.height + 1
+            }
+        }
+        y += 3
         c.drawRect(M, y, M + 90, y + 1.5f, fill(GOLD)); y += 11
 
         // ---------- สรุปสั้น (BLUF) ----------
         val lvl = maxLevel()
         val badgeW = 78f
-        val bl = lay(bullets(bluf.filter { it.isNotBlank() }), paint(10.5f), CW - badgeW - 30)
+        val bl = lay(bullets(bluf.filter { it.isNotBlank() }.ifEmpty { blufAuto() }), paint(10.5f), CW - badgeW - 30)
         val boxH = maxOf(bl.height + 30f, 62f)
         c.drawRoundRect(RectF(M, y, W - M, y + boxH), 7f, 7f, stroke(INK, 1.2f))
         c.drawText("สถานการณ์", M + 12, y + 18, paint(8.5f, color = GREY))
@@ -430,8 +467,13 @@ object MissionReport {
             c.drawRect(M, y, W - M, y + headH, fill(TINT))
             listOf("กลุ่มคลื่น", "จำนวน", "ระดับสูงสุด", "หมายเหตุ").forEachIndexed { i, h -> c.drawText(h, xs[i] + 6, y + 13.5f, hp) }
             y += headH
-            val rowH = ((limit - y - 8) / sums.size).coerceIn(14f, 19f)
+            val rowH = ((limit - y - 8) / (sums.size + 2)).coerceIn(14f, 19f)
             sums.forEachIndexed { i, gs ->
+                if (i == 0 || gs.g.threat != sums[i - 1].g.threat) {
+                    c.drawRect(M, y, W - M, y + rowH * 0.85f, fill(if (gs.g.threat) Color.rgb(253, 236, 238) else TINT))
+                    c.drawText(if (gs.g.threat) "ภัยที่ต้องดู" else "สภาพแวดล้อมคลื่น (ข้อมูลประกอบ)", M + 6, y + rowH * 0.62f, paint(8.8f, true, if (gs.g.threat) RED else NAVY))
+                    y += rowH * 0.85f
+                }
                 val has = gs.count > 0
                 val nameP = paint(9.5f, gs.g.threat && has, if (has) INK else GREY)
                 c.draw(lay1(gs.g.th, nameP, xs[1] - xs[0] - 10), xs[0] + 6, y + (rowH - 13) / 2)
@@ -545,7 +587,7 @@ object MissionReport {
                 val p0 = GeoStore.samplesOf(s.id).firstOrNull()
                 val pos = if (o.hideLoc || p0 == null) (if (o.hideLoc) "ซ่อน" else "—") else "%.5f, %.5f".format(p0.lat, p0.lon)
                 val cells = listOf(
-                    v.cat.th, s.name.ifBlank { s.cat }, mac, s.band.th.replace("Bluetooth / BLE", "BLE").replace("Wi-Fi ", ""),
+                    v.cat.th, (if (o.bystanderMac || isT) s.name else Privacy.name(s.name, v.cat)).ifBlank { s.cat }, mac, s.band.th.replace("Bluetooth / BLE", "BLE").replace("Wi-Fi ", ""),
                     "${s.maxLevel.toInt()}", "${tf(s.firstSeen).take(5)}–${tf(s.seen).take(5)}", pos,
                 )
                 cells.forEachIndexed { i, txt ->

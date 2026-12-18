@@ -237,6 +237,8 @@ private fun elapsed(from: Long, now: Long = System.currentTimeMillis()): String 
 
 @Composable
 fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
+    var setupOpen by remember { mutableStateOf(false) }
+    if (setupOpen) MissionSetupDialog(onDismiss = { setupOpen = false }) { setupOpen = false; onToggle() }
     val pal = LocalPal.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var more by rememberSaveable { mutableStateOf("") }
@@ -262,7 +264,7 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = pal.bg) {
         Column(Modifier.fillMaxSize()) {
             Stripe()
-            AppHeader(onToggle)
+            AppHeader({ if (Hub.running.value) onToggle() else setupOpen = true })
             MissionStrip()
             Box(Modifier.weight(1f)) {
                 val tid = targetId
@@ -354,8 +356,9 @@ private fun MissionStrip() {
         Text(Prefs.mission, fontSize = 11.sp, color = pal.dim, maxLines = 1)
         Text("  •  ", fontSize = 11.sp, color = pal.border)
         Text(
-            (if (running) "กำลังสแกน " else "หยุดสแกน ") + "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60),
-            fontSize = 11.sp, color = if (running) pal.dim else pal.muted, fontFamily = FontFamily.Monospace,
+            (if (running) "กำลังสแกน " else "หยุดสแกน ") + "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) +
+                (if (running) " / เป้า ${Prefs.targetMin} นาที" else ""),
+            fontSize = 11.sp, color = if (running && s >= Prefs.targetMin * 60) pal.accent else if (running) pal.dim else pal.muted, fontFamily = FontFamily.Monospace,
         )
         Spacer(Modifier.weight(1f))
         if (running) { Box(Modifier.size(6.dp).clip(CircleShape).background(pal.danger)); Spacer(Modifier.width(4.dp)); Text("REC", fontSize = 10.sp, color = pal.danger, fontWeight = FontWeight.Bold) }
@@ -397,8 +400,24 @@ fun HomeV6(onFinding: (String) -> Unit, onReport: () -> Unit) {
     val active = list.filter { it.level != Level.INFO }
     val info = list.filter { it.level == Level.INFO }
     val past = if (running) emptyList() else log.values.sortedWith(compareByDescending<Finding> { it.level.rank }.thenByDescending { it.lastSeen })
+    val sigsNow by Hub.signals.collectAsState()
+    val startT by Hub.sessionStart.collectAsState()
+    var tickH by remember { mutableIntStateOf(0) }
+    LaunchedEffect(running) { while (running) { delay(1000); tickH++ } }
+    val sensors = remember(sigsNow, tickH) { MissionReport.sensorsOn() }
+    // V6.4: เพิ่งเริ่มสแกนและเซนเซอร์ยังไม่พร้อม → ยังไม่บอกว่า "ปกติ"
+    val warming = running && sensors < 3 && System.currentTimeMillis() - startT < 30_000
     Column(Modifier.fillMaxSize().verticalScrollV6().padding(horizontal = 16.dp)) {
-        AreaBanner(area, active.size, running, onReport, past.count { it.level != Level.INFO })
+        if (warming) Pane(bg = pal.card, pad = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = pal.accent, strokeWidth = 3.dp)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("กำลังเปิดเซนเซอร์ $sensors/5", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pal.text)
+                    Text("รอให้ Wi‑Fi / Bluetooth / GNSS พร้อมก่อนประเมินพื้นที่", fontSize = 12.sp, color = pal.dim)
+                }
+            }
+        } else AreaBanner(area, active.size, running, onReport, past.count { it.level != Level.INFO })
         if (!running && past.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("ข้อมูลล่าสุดก่อนหยุดสแกน", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.dim)
@@ -636,6 +655,7 @@ fun FindingScreen(
                         if (f.lat != null && f.lon != null) {
                             Text("พิกัด · ${f.posKind ?: ""}", fontSize = 11.sp, color = pal.dim)
                             Text("%.6f, %.6f".format(f.lat, f.lon), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = pal.text, fontFamily = FontFamily.Monospace)
+                            com.seen.jeoc.Mgrs.of(f.lat, f.lon)?.let { Text("MGRS $it", fontSize = 12.5.sp, color = pal.dim, fontFamily = FontFamily.Monospace) }
                         }
                         if (f.macs.isNotEmpty()) {
                             Text("MAC", fontSize = 11.sp, color = pal.dim, modifier = Modifier.padding(top = 6.dp))
@@ -645,7 +665,7 @@ fun FindingScreen(
                             "คัดลอกพิกัด/MAC", fontSize = 12.sp, color = pal.accent,
                             modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).clickable {
                                 val s = listOfNotNull(
-                                    if (f.lat != null && f.lon != null) "%.6f, %.6f".format(f.lat, f.lon) else null,
+                                    if (f.lat != null && f.lon != null) "%.6f, %.6f".format(f.lat, f.lon) + (com.seen.jeoc.Mgrs.of(f.lat, f.lon)?.let { " · MGRS $it" } ?: "") else null,
                                     f.macs.distinct().joinToString(", ").ifBlank { null },
                                 ).joinToString("\n")
                                 clip.setText(AnnotatedString(s))
@@ -1272,7 +1292,7 @@ fun ReportV6(pick: String?) {
             Text(Prefs.reporter.ifBlank { "ยังไม่ระบุผู้รายงาน" }, fontSize = 11.sp, color = pal.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            SegRow(listOf("ด่วน", "สรุปภารกิจ", "เหตุการณ์"), fmt, { fmt = it }, listOf("ข้อความสั้น ส่งทันที", "1 หน้า A4", "ละเอียด + หลักฐาน"))
+            SegRow(listOf("ด่วน", "สรุปภารกิจ", "เหตุการณ์"), fmt, { fmt = it }, listOf("ข้อความสั้น ส่งทันที", "A4 แยกกลุ่มคลื่น", "ละเอียด + หลักฐาน"))
         }
         Box(Modifier.weight(1f)) {
             when (fmt) {
@@ -1408,6 +1428,7 @@ private fun MissionPanel(onQuick: () -> Unit) {
             SecChip("บทสนทนาแปลภาษา", o.conv) { o = o.copy(conv = it) }
             SecChip("ภาคผนวก: สิ่งที่เจอทั้งหมด", o.appendix) { o = o.copy(appendix = it) }
         }
+        ReviewPanel()
         GroupPicker(o.groups) { o = o.copy(groups = it); Groups.setSelected(it) }
         val ts = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 20.sp, color = pal.text)
         if (o.assess) OutlinedTextField(assess, { assess = it }, label = { Text("การประเมิน (บรรทัดละข้อ)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textStyle = ts)
@@ -1426,6 +1447,12 @@ private fun MissionPanel(onQuick: () -> Unit) {
             }
         }
         msg?.let { Text(it, fontSize = 12.sp, color = pal.danger, modifier = Modifier.padding(top = 6.dp)) }
+        if (o.bystanderMac) Row(
+            Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(pal.red.copy(alpha = 0.12f)).border(1.dp, pal.danger.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).padding(10.dp),
+        ) {
+            Ic(Ico.warn, pal.danger, 18.dp); Spacer(Modifier.width(8.dp))
+            Text("รายงานนี้จะมี MAC และชื่ออุปกรณ์ของบุคคลทั่วไป — ใช้ภายในหน่วยเท่านั้น ห้ามเผยแพร่ (PDPA)", fontSize = 11.5.sp, color = pal.text)
+        }
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Btn("ส่งข้อความสั้น", null, 1, Modifier.weight(1f)) { onQuick() }
             Btn(if (busy) "กำลังสร้าง…" else "สร้าง PDF", Ico.doc, 0, Modifier.weight(1.3f), enabled = !busy) {
@@ -1577,7 +1604,20 @@ fun CompassWarn(modifier: Modifier = Modifier) {
     val pal = LocalPal.current
     val acc by GeoStore.compassAcc.collectAsState()
     val upright by GeoStore.compassUpright.collectAsState()
-    if (acc > 1) return
+    val mag by Hub.magUt.collectAsState()
+    // V6.4: สนามแม่เหล็กผิดปกติ (ปกติ ~25–65 µT) = ใกล้โลหะ/รถ/มอเตอร์ เข็มทิศเชื่อไม่ได้
+    val magBad = !mag.isNaN() && (mag > 75f || mag < 20f)
+    if (acc > 1 && !magBad) return
+    if (magBad && acc > 1) {
+        Row(
+            modifier.clip(RoundedCornerShape(999.dp)).background(pal.red.copy(alpha = 0.9f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Ic(Ico.warn, Color.White, 16.dp); Spacer(Modifier.width(6.dp))
+            Text("สนามแม่เหล็กผิดปกติ ${mag.toInt()} µT · ห่างจากรถ/โลหะ เข็มทิศไม่แม่น", fontSize = 11.5.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
     Row(
         modifier.clip(RoundedCornerShape(999.dp)).background(pal.red.copy(alpha = 0.9f)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1603,7 +1643,7 @@ private fun CategoryPanel() {
     LaunchedEffect(Unit) { while (true) { delay(3000); tick++ } }
     val sums = remember(tick, reg, fl.size) { Groups.summary(false) }
     val by = sums.associate { it.g.name to it.devices }
-    Text("กลุ่มคลื่นที่เห็นตอนนี้ (${sums.sumOf { it.count }})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+    Text("สัญญาณที่เห็นตอนนี้ ${Hub.signals.value.size} · แยก 9 กลุ่ม", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
     sums.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             row.forEach { gs ->
@@ -1620,7 +1660,14 @@ private fun CategoryPanel() {
                         Text("${gs.count}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (gs.count == 0) pal.muted else pal.text)
                     }
                     Text(gs.g.short, fontSize = 11.5.sp, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                    Text(if (gs.count == 0) "ไม่พบ" else gs.level.th, fontSize = 10.sp, color = if (flagged) pal.lvlText(gs.level) else pal.muted)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (gs.count == 0) "ไม่พบ" else gs.level.th, fontSize = 10.sp, color = if (flagged) pal.lvlText(gs.level) else pal.muted)
+                        if (gs.fresh > 0) {
+                            Spacer(Modifier.width(5.dp))
+                            Text("ใหม่ ${gs.fresh}", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = pal.gold,
+                                modifier = Modifier.clip(RoundedCornerShape(5.dp)).border(1.dp, pal.gold.copy(alpha = 0.6f), RoundedCornerShape(5.dp)).padding(horizontal = 4.dp))
+                        }
+                    }
                 }
             }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -1829,5 +1876,96 @@ fun ChecklistScreen() {
             )
         }
         Text("ล้างเครื่องหมายทั้งหมด", fontSize = 12.sp, color = pal.accent, modifier = Modifier.padding(bottom = 18.dp).clip(RoundedCornerShape(8.dp)).clickable { save(emptySet()) }.padding(vertical = 6.dp))
+    }
+}
+
+
+/* ================================================================ V6.4 */
+
+/** ตั้งค่าภารกิจก่อนเริ่มสแกน: ชื่อภารกิจ · ชื่อจุด (ต้องกรอก) · MGRS · โหมดพื้นที่ · เวลาเป้าหมาย */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MissionSetupDialog(onDismiss: () -> Unit, onStart: () -> Unit) {
+    val pal = LocalPal.current
+    var mission by remember { mutableStateOf(Prefs.mission) }
+    var place by remember { mutableStateOf(Prefs.place) }
+    var mode by remember { mutableIntStateOf(Prefs.areaMode) }
+    var target by remember { mutableIntStateOf(Prefs.targetMin) }
+    val me by GeoStore.me.collectAsState()
+    val mg = me?.let { com.seen.jeoc.Mgrs.of(it.lat, it.lon) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = pal.card,
+        title = { Text("เริ่มภารกิจสแกน", fontWeight = FontWeight.Bold, color = pal.text) },
+        text = {
+            Column(Modifier.verticalScrollV6()) {
+                OutlinedTextField(mission, { mission = it }, label = { Text("ชื่อภารกิจ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    place, { place = it }, label = { Text("ชื่อจุด / พื้นที่ (ต้องกรอก)") }, singleLine = true,
+                    isError = place.isBlank(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
+                Text(
+                    if (mg != null) "พิกัดตอนนี้ MGRS $mg" else "ยังไม่มีพิกัด GPS — จะบันทึกเมื่อได้พิกัด",
+                    fontSize = 11.5.sp, color = pal.dim, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 6.dp),
+                )
+                Text("โหมดพื้นที่", fontSize = 13.sp, color = pal.text, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("ชุมชน", "ที่ตั้งหน่วย", "ชายแดน").forEachIndexed { i, n -> Chip(n, mode == i) { mode = i } }
+                }
+                Text(
+                    when (mode) {
+                        0 -> "ชุมชน/ตลาด: ไม่นับอุปกรณ์ส่วนตัวที่เดินผ่านเป็น \"สัญญาณใหม่\" · เน้นโดรน กล้อง ตัวติดตาม"
+                        1 -> "ที่ตั้งหน่วย: เทียบกับสภาพคลื่นตอนเริ่ม แจ้งทุกอย่างที่เข้ามาใหม่"
+                        else -> "ชายแดน: เน้นโดรน รีโมต การรบกวน GNSS และอากาศยาน"
+                    },
+                    fontSize = 11.sp, color = pal.dim, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp),
+                )
+                Text("เวลาสแกนเป้าหมาย", fontSize = 13.sp, color = pal.text, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 15, 30).forEach { m -> Chip("$m นาที", target == m) { target = m } }
+                }
+                Text("แนะนำ 10–15 นาที และเดินเปลี่ยนจุดยืน 3 จุด เพื่อหาทิศและดูว่าอะไรตามเรามา", fontSize = 11.sp, color = pal.muted, modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = place.isNotBlank(), onClick = {
+                Prefs.mission = mission.ifBlank { "ภารกิจ-01" }; Prefs.place = place; Prefs.areaMode = mode; Prefs.targetMin = target
+                onStart()
+            }) { Text("เริ่มสแกน", fontWeight = FontWeight.Bold, color = if (place.isNotBlank()) pal.accent else pal.muted) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("ยกเลิก", color = pal.dim) } },
+    )
+}
+
+/** ทบทวนก่อนออกรายงาน: เจ้าหน้าที่กด "ยืนยัน" หรือ "ตรวจแล้วไม่ใช่" ให้แต่ละรายการที่ต้องดู */
+@Composable
+fun ReviewPanel() {
+    val pal = LocalPal.current
+    val log by Findings.log.collectAsState()
+    val verdict by com.seen.jeoc.Review.verdict.collectAsState()
+    val items = log.values.filter { it.level != Level.INFO && it.type != FType.AIRCRAFT && it.type != FType.NEWSIG }.sortedByDescending { it.level.rank }
+    if (items.isEmpty()) return
+    Pane(Modifier.padding(top = 12.dp), bg = pal.card, pad = 12.dp) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("ทบทวนก่อนออกรายงาน", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                Spacer(Modifier.weight(1f))
+                Text("ตรวจแล้ว ${items.count { verdict[it.id] != null }}/${items.size}", fontSize = 11.sp, color = pal.dim)
+            }
+            Text("รายงานจะระบุว่าข้อไหนเจ้าหน้าที่ยืนยัน/ตรวจแล้วไม่ใช่ · ข้อที่ \"ไม่ใช่\" จะไม่นับในสรุป", fontSize = 10.5.sp, color = pal.dim, modifier = Modifier.padding(bottom = 6.dp))
+            items.take(12).forEach { f ->
+                val v = verdict[f.id]
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(f.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(f.sub, fontSize = 10.5.sp, color = pal.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    SecChip("ยืนยัน", v == "ok") { on -> com.seen.jeoc.Review.set(f.id, if (on) "ok" else null) }
+                    Spacer(Modifier.width(4.dp))
+                    SecChip("ไม่ใช่", v == "no") { on -> com.seen.jeoc.Review.set(f.id, if (on) "no" else null) }
+                }
+            }
+        }
     }
 }
