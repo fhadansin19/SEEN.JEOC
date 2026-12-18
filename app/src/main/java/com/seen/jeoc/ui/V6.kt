@@ -1167,6 +1167,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
     val pal = LocalPal.current
     val items = listOf(
         Triple("report", "รายงาน", "ด่วน · สรุปภารกิจ 1 หน้า · เหตุการณ์"),
+        Triple("building", "สำรวจอาคาร (V6.2)", "จุดตรวจ · รวม AP · ชนิดเข้ารหัส · จำแนก · CSV"),
         Triple("privacy", "ข้อมูลและความเป็นส่วนตัว", "ลบอัตโนมัติ · พื้นที่ใช้งาน · ส่งออก"),
         Triple("guard", "โหมดตั้งรับ และบันทึกเหตุการณ์", "ฐานสภาพแวดล้อม · เตือนเสียง/สั่น"),
         Triple("summary", "สรุปรูปแบบสัญญาณ และวิธีป้องกัน", "วิเคราะห์ออฟไลน์"),
@@ -1175,13 +1176,14 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("sdr", "อุปกรณ์เสริม (RTL‑SDR)", "433 / 868 / 915 MHz / ADS‑B"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val icons = mapOf("report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val icons = mapOf("report" to Ico.doc, "building" to Ico.pin, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
             Box(Modifier.weight(1f)) {
                 when (sub) {
                     "report" -> ReportV6(reportPick)
+                    "building" -> BuildingTab()
                     "privacy" -> PrivacyTab()
                     "guard" -> GuardTab()
                     "summary" -> SummaryTab()
@@ -1298,7 +1300,12 @@ private fun MissionPanel(onQuick: () -> Unit) {
     var mission by rememberSaveable { mutableStateOf(Prefs.mission) }
     var unit by rememberSaveable { mutableStateOf(Prefs.unit) }
     var place by rememberSaveable { mutableStateOf(Prefs.place) }
-    var reporter by rememberSaveable { mutableStateOf(Prefs.reporter) }
+    var reporter by rememberSaveable { mutableStateOf(Prefs.reporterFull()) }
+    var rank by rememberSaveable { mutableStateOf(Prefs.rank) }
+    var first by rememberSaveable { mutableStateOf(Prefs.firstName) }
+    var last by rememberSaveable { mutableStateOf(Prefs.lastName) }
+    var post by rememberSaveable { mutableStateOf(Prefs.position) }
+    var posOn by rememberSaveable { mutableStateOf(Prefs.reportPos) }
     var headOpen by rememberSaveable { mutableStateOf(false) }
     var bluf by rememberSaveable { mutableStateOf(MissionReport.blufAuto().joinToString("\n")) }
     var assess by rememberSaveable { mutableStateOf(MissionReport.assessAuto().joinToString("\n")) }
@@ -1330,7 +1337,11 @@ private fun MissionPanel(onQuick: () -> Unit) {
                     OutlinedTextField(mission, { mission = it }, label = { Text("ชื่อภารกิจ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(unit, { unit = it }, label = { Text("หน่วย") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(place, { place = it }, label = { Text("พื้นที่ / สถานที่") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(reporter, { reporter = it }, label = { Text("ผู้รายงาน (ยศ ชื่อ สกุล)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(rank, { rank = it; reporter = listOf(rank, first, last).filter { x -> x.isNotBlank() }.joinToString(" ") }, label = { Text("ยศ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(first, { first = it; reporter = listOf(rank, first, last).filter { x -> x.isNotBlank() }.joinToString(" ") }, label = { Text("ชื่อ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(last, { last = it; reporter = listOf(rank, first, last).filter { x -> x.isNotBlank() }.joinToString(" ") }, label = { Text("นามสกุล") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(post, { post = it }, label = { Text("ตำแหน่ง / หน่วยงานผู้รายงาน") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    ToggleRow("ใส่ตำแหน่งผู้รายงาน ณ เวลาสร้างรายงาน", posOn, "บันทึกพิกัด ความแม่นยำ และเวลา ลงหัวรายงาน · เก็บในเครื่อง ไม่ส่งออกเอง · ไม่ใช่การแชร์ตำแหน่งสด", true) { posOn = it }
                 }
             }
         }
@@ -1378,7 +1389,7 @@ private fun MissionPanel(onQuick: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Btn("ส่งข้อความสั้น", null, 1, Modifier.weight(1f)) { onQuick() }
             Btn(if (busy) "กำลังสร้าง…" else "สร้าง PDF", Ico.doc, 0, Modifier.weight(1.3f), enabled = !busy) {
-                Prefs.mission = mission; Prefs.unit = unit; Prefs.place = place; Prefs.reporter = reporter; Prefs.classification = cls
+                Prefs.mission = mission; Prefs.unit = unit; Prefs.place = place; Prefs.saveReporter(rank, first, last, post); Prefs.reportPos = posOn; Prefs.classification = cls
                 busy = true; msg = null
                 scope.launch {
                     val r = withContext(Dispatchers.IO) {

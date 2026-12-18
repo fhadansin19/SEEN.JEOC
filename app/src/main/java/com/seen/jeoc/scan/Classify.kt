@@ -14,14 +14,30 @@ object Classify {
 
     fun wifiSecurity(caps: String?): String {
         val c = caps.orEmpty().uppercase()
+        val eap = c.contains("EAP")
+        val sae = c.contains("SAE")
+        val psk = c.contains("PSK")
         return when {
-            c.contains("SAE") || c.contains("WPA3") -> "WPA3"
+            c.contains("OWE") -> "OWE"
+            eap && sae -> "WPA3-Enterprise"
+            eap -> "WPA2-Enterprise"
+            sae && psk -> "WPA2/WPA3"
+            sae || c.contains("WPA3") -> "WPA3"
             c.contains("RSN") || c.contains("WPA2") -> "WPA2"
             c.contains("WPA") -> "WPA"
             c.contains("WEP") -> "WEP"
-            c.contains("OWE") -> "OWE"
             else -> "เปิด"
         }
+    }
+
+    /** ธง WPS จากสตริง capabilities (เปิด WPS = ความเสี่ยงเพิ่ม) */
+    fun wifiWps(caps: String?): Boolean = caps.orEmpty().uppercase().contains("WPS")
+
+    /** ระดับความเสี่ยงของชนิดการเข้ารหัส: 0 ดี · 1 พอใช้ · 2 อ่อน */
+    fun securityRisk(sec: String?): Int = when (sec) {
+        "WPA3", "WPA3-Enterprise", "WPA2-Enterprise", "WPA2/WPA3", "OWE" -> if (sec == "OWE") 1 else 0
+        "WPA2" -> 1
+        else -> 2 // WPA, WEP, เปิด, ไม่ทราบ
     }
 
     private val phoneHotspot = Regex(

@@ -52,7 +52,8 @@ data class Target(
     val lastSeen: Long,
     val model: ModelInfo?,
 ) {
-    val sources: Int get() = sigs.map { it.band }.distinct().size + (if (drone != null) 1 else 0) + (if (hum) 1 else 0)
+    /** นับตามชนิดเซนเซอร์ (Wi‑Fi / Bluetooth) ไม่นับย่านความถี่ — AP ที่ปล่อย 2.4+5 GHz หรือ BSSID พี่น้องเป็นอุปกรณ์เดียว */
+    val sources: Int get() = sigs.map { if (it.band == Band.BLE) 1 else 0 }.distinct().size + (if (drone != null) 1 else 0) + (if (hum) 1 else 0)
     val confidence: String get() = when { drone != null || sources >= 3 -> "สูง"; sources == 2 -> "กลาง"; else -> "ต่ำ" }
     val threat: Threat get() = if (drone != null || sources >= 2) Threat.HIGH else Threat.MEDIUM
     val best: Sig? get() = sigs.maxByOrNull { it.level }

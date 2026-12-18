@@ -94,6 +94,9 @@ object Findings {
         return GeoStore.fmtDist(GeoStore.dist(me.lat, me.lon, lat, lon))
     }
 
+    /** ตำแหน่งที่ได้มาจากตัวเราเอง ไม่ใช่ตำแหน่งของเป้าหมาย → ห้ามคำนวณทิศ/ระยะจากจุดนี้ */
+    private fun ownPos(kind: String?) = kind != null && kind.contains("ตำแหน่งเรา")
+
     fun distWord(dbm: Float) = when { dbm >= -60 -> "ใกล้มาก"; dbm >= -72 -> "ใกล้"; dbm >= -85 -> "กลาง"; else -> "ไกล" }
 
     private fun macOf(id: String) = SigClass.mac(id)
@@ -172,8 +175,8 @@ object Findings {
             val (lvl, why) = when {
                 known -> Level.INFO to "อยู่ในทะเบียนฝ่ายเรา/รู้จักแล้ว"
                 t.drone != null -> Level.ALERT to "มี Remote ID ยืนยันว่าเป็นโดรน"
-                radio && sourcesN >= 2 -> Level.ALERT to "ยืนยันจาก $sourcesN แหล่ง (วิทยุ + เสียง/หลายย่าน)"
-                else -> Level.WATCH to "หลักฐานแหล่งเดียว (ชื่อ/ผู้ผลิตตรงรูปแบบโดรน) — ยังไม่ยืนยัน"
+                radio && sourcesN >= 2 -> Level.ALERT to "ยืนยันจาก $sourcesN แหล่งต่างชนิด (Wi‑Fi + Bluetooth/เสียง)"
+                else -> Level.WATCH to "หลักฐานแหล่งเดียว (ชื่อ/ผู้ผลิตตรงรูปแบบโดรน ไม่มี Remote ID) — ยังไม่ยืนยัน"
             }
             val id = "drone-" + t.id
             out += Finding(
@@ -181,8 +184,8 @@ object Findings {
                 listOfNotNull(t.model?.name ?: t.title, if (t.drone != null) "Remote ID" else null, if (known) "รู้จัก/ฝ่ายเรา" else null).joinToString(" · "),
                 src, first(id, t.firstSeen), t.lastSeen,
                 t.sigs.sumOf { it.hits } + (if (t.drone != null) 1 else 0) + (if (acSrc != null && src.contains(acSrc)) 1 else 0),
-                t.sigs.map { it.id }, t.id, t.best?.level, bearingTo(pos?.first, pos?.second),
-                rangeTo(pos?.first, pos?.second) ?: t.best?.let { "~" + distWord(it.level) }, t.confidence, known,
+                t.sigs.map { it.id }, t.id, t.best?.level, if (ownPos(pos?.third)) null else bearingTo(pos?.first, pos?.second),
+                (if (ownPos(pos?.third)) null else rangeTo(pos?.first, pos?.second)) ?: t.best?.let { "~" + distWord(it.level) }, t.confidence, known,
                 why = why, unconfirmed = lvl == Level.WATCH,
                 lat = pos?.first, lon = pos?.second, posKind = pos?.third, macs = t.sigs.map { macOf(it.id) },
             )

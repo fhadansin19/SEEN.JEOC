@@ -74,6 +74,22 @@ object Prefs {
     var wipeConvOnEnd: Boolean get() = bool("wipeConvOnEnd", true); set(v) = put("wipeConvOnEnd", v)
     var maskMacAtSave: Boolean get() = bool("maskMacAtSave", true); set(v) = put("maskMacAtSave", v)
     var lastCleanup: Long get() = sp?.getLong("lastCleanup", 0L) ?: 0L; set(v) { sp?.edit()?.putLong("lastCleanup", v)?.apply() }
+    // V6.2 — ข้อมูลผู้รายงานแบบแยกช่อง (เก็บในเครื่องเท่านั้น)
+    var rank: String get() = str("rep_rank", ""); set(v) = put("rep_rank", v.trim())
+    var firstName: String get() = str("rep_first", ""); set(v) = put("rep_first", v.trim())
+    var lastName: String get() = str("rep_last", ""); set(v) = put("rep_last", v.trim())
+    var position: String get() = str("rep_pos", ""); set(v) = put("rep_pos", v.trim())
+    /** ใส่ตำแหน่งผู้รายงาน (ภาพถ่าย ณ เวลาสร้างรายงาน) ลงหัวรายงาน — ค่าเริ่มต้นเปิด */
+    var reportPos: Boolean get() = sp?.getBoolean("rep_pos_on", true) ?: true; set(v) { sp?.edit()?.putBoolean("rep_pos_on", v)?.apply() }
+    /** ชื่อเต็มที่ประกอบจากช่องแยก; ถ้ายังไม่กรอกช่องแยก ใช้ช่อง reporter เดิม */
+    fun reporterFull(): String = listOf(rank, firstName, lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { reporter }
+    fun saveReporter(rank: String, first: String, last: String, position: String) {
+        this.rank = rank; this.firstName = first; this.lastName = last; this.position = position
+        this.reporter = listOf(rank, first, last).filter { it.isNotBlank() }.joinToString(" ")
+    }
+    /** V6.2 โหมดสำรวจอาคาร: จุดตรวจและผลจำแนก (ข้อความหลายบรรทัด เก็บในเครื่อง) */
+    var surveyCp: String get() = str("survey_cp", ""); set(v) = put("survey_cp", v)
+    var surveyCls: String get() = str("survey_cls", ""); set(v) = put("survey_cls", v)
     var unit: String get() = str("unit", ""); set(v) = put("unit", v.trim())
     /** ชั้นความลับบนหัวรายงาน — ว่าง = ไม่ระบุ */
     var classification: String get() = str("classification", ""); set(v) = put("classification", v)

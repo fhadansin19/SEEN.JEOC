@@ -157,6 +157,18 @@ object MissionReport {
 
     // ------------------------------------------------------------ รายงานด่วน
 
+    /** บรรทัดตำแหน่ง/หน่วยของผู้รายงาน + พิกัด ณ เวลาสร้างรายงาน (ถ้าเปิดและมี GNSS ล่าสุด) */
+    fun reporterBlock(reporter: String): String? {
+        val parts = mutableListOf<String>()
+        if (Prefs.position.isNotBlank()) parts += "ตำแหน่ง ${Prefs.position}"
+        if (Prefs.reportPos) {
+            val me = GeoStore.fresh()
+            parts += if (me != null) "ตำแหน่งผู้รายงาน %.5f, %.5f (±%.0f ม.) ณ %s น. — ค่า ณ เวลาสร้างรายงาน".format(me.lat, me.lon, me.acc, tf(me.t).take(5))
+            else "ตำแหน่งผู้รายงาน: ไม่มีสัญญาณ GNSS ล่าสุด"
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
     fun quickText(f: Finding?, reporter: String, hideLoc: Boolean): String {
         val head = "[ด่วน] SEEN.JEOC · ${Prefs.mission}"
         if (f == null) return "$head\n${tf(System.currentTimeMillis()).take(5)} เฝ้าระวังปกติ ไม่พบสิ่งผิดปกติ\nผู้รายงาน: ${reporter.ifBlank { "[ยศ ชื่อ]" }}"
@@ -258,6 +270,10 @@ object MissionReport {
             paint(9.5f, color = GREY), CW,
         )
         c.draw(meta, M, y); y += meta.height + 5
+        reporterBlock(reporter)?.let { txt ->
+            val rb = lay(txt, paint(9f, color = GREY), CW)
+            c.draw(rb, M, y); y += rb.height + 5
+        }
         c.drawRect(M, y, M + 90, y + 1.5f, fill(GOLD)); y += 11
 
         // ---------- สรุปสั้น (BLUF) ----------
