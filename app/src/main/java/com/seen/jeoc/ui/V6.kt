@@ -615,6 +615,12 @@ fun FindingScreen(
                 Fact(f.confidence, "ความมั่นใจ", Modifier.weight(1f), pal.accent)
             }
             if (f.bearing != null) CompassWarn(Modifier.padding(top = 8.dp))
+            if (f.bearing == null && f.posKind?.contains("ตำแหน่งเรา") == true && f.type != FType.AIRCRAFT) {
+                Text(
+                    "ยังบอกทิศไม่ได้ — พิกัดนี้เป็นตำแหน่งเราเอง ระยะคิดจากแรงสัญญาณ · กด “ติดตามทิศ” แล้วเดินวน/เปลี่ยนจุดยืน 3 จุดขึ้นไปเพื่อหาทิศ",
+                    fontSize = 11.sp, color = pal.muted, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp),
+                )
+            }
             if (f.lat != null && f.lon != null || f.macs.isNotEmpty()) {
                 val clip = LocalClipboardManager.current
                 Pane(Modifier.padding(top = 10.dp), bg = pal.card, pad = 12.dp) {
@@ -641,7 +647,8 @@ fun FindingScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("ยืนยันจาก ${f.sources.size} แหล่ง", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                val nk = f.sources.map { if (it.kind == SrcKind.BLE) SrcKind.WIFI else it.kind }.distinct().size
+                Text("หลักฐาน ${f.sources.size} รายการ · $nk ชนิดเซนเซอร์", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
                 Spacer(Modifier.weight(1f))
                 if (f.packets > 1) Text("รวม ${f.packets} สัญญาณเป็น 1 รายการ", fontSize = 11.sp, color = pal.gold)
             }
@@ -1482,6 +1489,12 @@ fun PrivacyTab() {
             }
             Btn("ลบทั้งหมดตอนนี้", Ico.trash, 2, Modifier.weight(1f)) { confirm = true }
         }
+        Text(
+            "ลืมสมุดจำอุปกรณ์ลักษณะโดรนที่เคยพบ (${remember(msg) { Findings.seenCount() }} รายการ)", fontSize = 12.sp, color = pal.accent,
+            modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                Findings.forgetSeen(); msg = "ลืมสมุดจำโดรนแล้ว"
+            }.padding(vertical = 6.dp),
+        )
         Text(
             "ลบข้อมูลเก่าตอนนี้", fontSize = 12.sp, color = pal.accent,
             modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable {

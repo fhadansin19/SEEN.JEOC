@@ -73,6 +73,10 @@ object Findings {
     private const val ACOUSTIC_TTL = 8_000L
     /** ระยะที่ถือว่า "ตามข้ามสถานที่" */
     private const val FOLLOW_M = 500.0
+    /** สัญญาณคล้ายโดรนที่อยู่นิ่งนานเกินนี้ (ไม่มี Remote ID) = ลดระดับ "อยู่นิ่ง" */
+    private const val STILL_MS = 10 * 60_000L
+    /** ระยะที่ถือว่า "ที่เดิม" สำหรับสมุดจำโดรน */
+    private const val SAME_PLACE_M = 300.0
 
     private val acDrone = setOf(Acoustic.Cls.SHAHED, Acoustic.Cls.FPV, Acoustic.Cls.FIXEDWING)
 
@@ -98,13 +102,74 @@ object Findings {
 
     private fun macOf(id: String) = SigClass.mac(id)
 
+    /** พิกัด + ที่มา · real = เป็นตำแหน่งของแหล่งสัญญาณจริง/ประมาณจากหลายจุด (ไม่ใช่ตำแหน่งเราเอง) */
+    private data class Pos(val lat: Double, val lon: Double, val kind: String, val real: Boolean)
+
     /** ตำแหน่งของแหล่งสัญญาณ: ค่าประมาณจากหลายจุด หรือจุดที่เราพบครั้งแรก */
-    private fun posOf(s: Sig): Triple<Double, Double, String>? {
-        GeoStore.estimate(s)?.let { e -> if (GeoStore.samplesOf(s.id).size >= 3) return Triple(e.lat, e.lon, "ตำแหน่งประมาณ") }
-        GeoStore.samplesOf(s.id).firstOrNull()?.let { return Triple(it.lat, it.lon, "จุดที่พบ (ตำแหน่งเรา)") }
-        GeoStore.fresh()?.let { return Triple(it.lat, it.lon, "จุดที่พบ (ตำแหน่งเรา)") }
+    private fun posOf(s: Sig): Pos? {
+        GeoStore.estimate(s)?.let { e -> if (e.located && GeoStore.samplesOf(s.id).size >= 3) return Pos(e.lat, e.lon, "ตำแหน่งประมาณ", true) }
+        GeoStore.samplesOf(s.id).firstOrNull()?.let { return Pos(it.lat, it.lon, "จุดที่พบ (ตำแหน่งเรา)", false) }
+        GeoStore.fresh()?.let { return Pos(it.lat, it.lon, "จุดที่พบ (ตำแหน่งเรา)", false) }
         return null
     }
+
+    /** แรงสัญญาณนิ่ง (ส่วนเบี่ยงเบนต่ำ) ในช่วง ~4 นาทีล่าสุด */
+    private fun rssiSteady(id: String): Boolean {
+        val h = Fusion.levelHist.value[id].orEmpty().filter { !it.isNaN() }
+        if (h.size < 30) return false
+        val m = h.average()
+        val sd = kotlin.math.sqrt(h.sumOf { (it - m) * (it - m) } / h.size)
+        return sd < 5.0
+    }
+
+    /** เราอยู่จุดเดิม (ตัวอย่างพิกัดช่วง 10 นาทีล่าสุดกระจายไม่เกิน 60 ม.) — ไม่มี GPS ถือว่าอยู่นิ่ง */
+    private fun weStayed(id: String, now: Long): Boolean {
+        val ss = GeoStore.samplesOf(id).filter { now - it.t < STILL_MS }
+        if (ss.size < 2) return true
+        val a = ss.first()
+        return ss.all { GeoStore.dist(a.lat, a.lon, it.lat, it.lon) < 60 }
+    }
+
+    // ---------------------------------------------------------- สมุดจำโดรนข้ามรอบสแกน (V6.2)
+
+    private data class Seen(val id: String, val first: Long, var last: Long, val lat: Double, val lon: Double, val label: String)
+    private var seenMem: MutableMap<String, Seen>? = null
+    private var seenDirty = 0L
+
+    private fun seenMap(): MutableMap<String, Seen> = seenMem ?: run {
+        val cut = System.currentTimeMillis() - 30L * 86_400_000
+        Prefs.droneSeen.lines().mapNotNull { l ->
+            val p = l.split('|'); if (p.size < 6) null
+            else Seen(p[0], p[1].toLongOrNull() ?: 0, p[2].toLongOrNull() ?: 0, p[3].toDoubleOrNull() ?: 0.0, p[4].toDoubleOrNull() ?: 0.0, p[5])
+        }.filter { it.last > cut }.associateBy { it.id }.toMutableMap().also { seenMem = it }
+    }
+
+    private fun saveSeen(now: Long, force: Boolean = false) {
+        if (!force && now - seenDirty < 60_000) return
+        seenDirty = now
+        Prefs.droneSeen = seenMap().values.sortedBy { it.last }.takeLast(200)
+            .joinToString("\n") { "${it.id}|${it.first}|${it.last}|${it.lat}|${it.lon}|${it.label}" }
+    }
+
+    /** คืนเวลาที่พบครั้งแรกในที่เดิม (ถ้าเคยพบก่อนรอบนี้) และบันทึกการพบครั้งนี้ */
+    private fun seenBefore(keys: List<String>, label: String, now: Long, me: MyLoc?): Long? {
+        val m = seenMap()
+        val hit = keys.firstNotNullOfOrNull { m[it] }
+        val same = hit != null && (me == null || (hit.lat == 0.0 && hit.lon == 0.0) || GeoStore.dist(hit.lat, hit.lon, me.lat, me.lon) < SAME_PLACE_M)
+        val key = keys.minOrNull() ?: return null
+        if (hit != null && same) {
+            hit.last = now
+            keys.forEach { k -> if (m[k] == null) m[k] = hit.copy(id = k) }
+        } else {
+            m[key] = Seen(key, now, now, me?.lat ?: 0.0, me?.lon ?: 0.0, label.replace('|', ' ').replace('\n', ' '))
+            saveSeen(now, force = true)
+        }
+        saveSeen(now)
+        return if (same) hit!!.first else null
+    }
+
+    fun forgetSeen() { seenMem = mutableMapOf(); Prefs.droneSeen = "" }
+    fun seenCount(): Int = seenMap().size
 
     /** ระยะที่อุปกรณ์ "ตามเรามา": ห่างระหว่างจุดแรกที่พบกับตำแหน่งเราตอนนี้ (ขณะยังได้ยินอยู่) */
     fun followMeters(s: Sig): Double {
@@ -161,30 +226,52 @@ object Findings {
             val fx = t.sigs.firstNotNullOfOrNull { fixes[it.id] }
             val bestSig = t.best
             val dLat = t.drone?.lat; val dLon = t.drone?.lon
-            val pos: Triple<Double?, Double?, String>? = when {
-                dLat != null && dLon != null -> Triple(dLat, dLon, "Remote ID (พิกัดจริง)")
-                fx != null -> Triple(fx.lat, fx.lon, "ตำแหน่งประมาณ (หาทิศ)")
+            val pos: Pos? = when {
+                dLat != null && dLon != null -> Pos(dLat, dLon, "Remote ID (พิกัดจริง)", true)
+                fx != null -> Pos(fx.lat, fx.lon, "ตำแหน่งประมาณ (หาทิศ)", true)
                 bestSig != null -> posOf(bestSig)
                 else -> null
             }
-            val radio = t.sigs.isNotEmpty() || t.drone != null
-            val sourcesN = t.sources + (if (acSrc != null && src.contains(acSrc)) 1 else 0)
+            // V6.2: นับหลักฐานตาม "ชนิดเซนเซอร์" — MAC ติดกัน (…:70/…:71) หรือหลายย่าน = เครื่องเดียว นับเป็นวิทยุ 1 ชนิด
+            val radioSig = t.sigs.isNotEmpty()
+            val micOk = acSrc != null && src.contains(acSrc)
+            val kinds = listOfNotNull(
+                if (radioSig) "วิทยุ (Wi‑Fi/BLE)" else null,
+                if (t.drone != null) "Remote ID" else null,
+                if (micOk) "เสียง" else null,
+            )
+            val id = "drone-" + t.id
+            val label = t.model?.name ?: t.title
+            val before = if (radioSig && t.drone == null) seenBefore(t.sigs.map { it.id }, label, now, me) else null
+            val sessionFirst = first(id, t.firstSeen)
+            val stillFor = now - minOf(sessionFirst, before ?: sessionFirst)
+            val still = t.drone == null && bestSig != null && stillFor >= STILL_MS && weStayed(bestSig.id, now) &&
+                (rssiSteady(bestSig.id) || (before != null && before < sessionFirst - 60_000))
+            val stillMin = stillFor / 60_000
+            val fmtB = java.text.SimpleDateFormat("d/M HH:mm", java.util.Locale("th", "TH"))
+            val beforeTxt = before?.takeIf { it < sessionFirst - 60_000 }?.let { " · เคยพบที่นี่ตั้งแต่ ${fmtB.format(it)}" } ?: ""
             val (lvl, why) = when {
                 known -> Level.INFO to "อยู่ในทะเบียนฝ่ายเรา/รู้จักแล้ว"
                 t.drone != null -> Level.ALERT to "มี Remote ID ยืนยันว่าเป็นโดรน"
-                radio && sourcesN >= 2 -> Level.ALERT to "ยืนยันจาก $sourcesN แหล่ง (วิทยุ + เสียง/หลายย่าน)"
-                else -> Level.WATCH to "หลักฐานแหล่งเดียว (ชื่อ/ผู้ผลิตตรงรูปแบบโดรน) — ยังไม่ยืนยัน"
+                still -> Level.WATCH to "อุปกรณ์ลักษณะโดรนอยู่นิ่ง $stillMin นาที แรงสัญญาณคงที่ ไม่มี Remote ID — " +
+                    "อาจเปิดวางไว้/ไม่ได้บิน หรือจัดประเภทผิด$beforeTxt · ถ้าเป็นของหน่วยกด “ฝ่ายเรา” ถ้าไม่ใช่โดรนกด “แจ้งผิด”"
+                radioSig && micOk -> Level.ALERT to "ยืนยัน 2 ชนิดเซนเซอร์: วิทยุ + เสียงโดรนตรงกัน"
+                radioSig && t.bands >= 2 -> Level.WATCH to "วิทยุชนิดเดียว (เครื่องเดียวกัน ${t.bands} ย่าน · ${t.sigs.size} MAC) — ยังไม่ยืนยัน$beforeTxt"
+                t.sigs.size >= 2 -> Level.WATCH to "วิทยุชนิดเดียว (${t.sigs.size} MAC ของเครื่องเดียวกัน) — ชื่อ/ผู้ผลิตตรงรูปแบบโดรน ยังไม่ยืนยัน$beforeTxt"
+                else -> Level.WATCH to "หลักฐานแหล่งเดียว (ชื่อ/ผู้ผลิตตรงรูปแบบโดรน) — ยังไม่ยืนยัน$beforeTxt"
             }
-            val id = "drone-" + t.id
             out += Finding(
                 id, FType.DRONE, lvl, FType.DRONE.th,
-                listOfNotNull(t.model?.name ?: t.title, if (t.drone != null) "Remote ID" else null, if (known) "รู้จัก/ฝ่ายเรา" else null).joinToString(" · "),
-                src, first(id, t.firstSeen), t.lastSeen,
+                listOfNotNull(label, if (t.drone != null) "Remote ID" else null, if (still) "อยู่นิ่ง" else null, if (known) "รู้จัก/ฝ่ายเรา" else null).joinToString(" · "),
+                src, sessionFirst, t.lastSeen,
                 t.sigs.sumOf { it.hits } + (if (t.drone != null) 1 else 0) + (if (acSrc != null && src.contains(acSrc)) 1 else 0),
-                t.sigs.map { it.id }, t.id, t.best?.level, bearingTo(pos?.first, pos?.second),
-                rangeTo(pos?.first, pos?.second) ?: t.best?.let { "~" + distWord(it.level) }, t.confidence, known,
-                why = why, unconfirmed = lvl == Level.WATCH,
-                lat = pos?.first, lon = pos?.second, posKind = pos?.third, macs = t.sigs.map { macOf(it.id) },
+                t.sigs.map { it.id }, t.id, t.best?.level,
+                // ทิศ/ระยะคำนวณเฉพาะเมื่อมีตำแหน่งจริงของแหล่งสัญญาณ (ไม่ใช่ตำแหน่งเราเอง)
+                if (pos?.real == true) bearingTo(pos.lat, pos.lon) else null,
+                (if (pos?.real == true) rangeTo(pos.lat, pos.lon) else null) ?: t.best?.let { "~" + distWord(it.level) },
+                if (still) "ต่ำ" else t.confidence, known,
+                why = why + (if (kinds.isNotEmpty()) " [หลักฐาน: ${kinds.joinToString(" + ")}]" else ""), unconfirmed = lvl == Level.WATCH,
+                lat = pos?.lat, lon = pos?.lon, posKind = pos?.kind, macs = t.sigs.map { macOf(it.id) },
             )
         }
         if (acOn && !acUsed) {
@@ -242,13 +329,16 @@ object Findings {
             val id = "bug-" + s.id
             val sig = Hub.signals.value[s.id]
             val pos = sig?.let { posOf(it) }
+            // V6.2: ชื่อเข้าข่ายกล้องแต่สัญญาณอ่อนมาก = น่าจะเป็นกล้องบ้าน/ร้านใกล้เคียง → ข้อมูลทั่วไป
+            val weakCam = s.kind == SKind.CAMERA && s.level < -78
             out += Finding(
-                id, FType.EAVESDROP, Level.SUSPECT, s.kind.th, s.why,
+                id, FType.EAVESDROP, if (weakCam) Level.INFO else Level.SUSPECT, s.kind.th, s.why,
                 listOf(FSource(if (s.band == Band.BLE) SrcKind.BLE else SrcKind.WIFI, s.name, "${s.why} · MAC ${macOf(s.id)}", s.since)),
                 first(id, s.since), now, sig?.hits ?: 1, listOf(s.id), dbm = s.level,
                 range = "~" + distWord(s.level), confidence = "ต่ำ",
-                why = "คัดกรองจากรูปแบบสัญญาณ — ยังไม่ยืนยัน ต้องตรวจด้วยเครื่องตรวจเฉพาะ", unconfirmed = true,
-                lat = pos?.first, lon = pos?.second, posKind = pos?.third, macs = listOf(macOf(s.id)),
+                why = if (weakCam) "ชื่อเข้าข่ายกล้อง แต่สัญญาณอ่อน (${s.level.toInt()} dBm) อยู่ไกล — น่าจะเป็นกล้องของบ้าน/ร้านใกล้เคียง ถ้าแรงขึ้นเมื่อเข้าใกล้ห้อง ให้ตรวจหาจุด"
+                    else "คัดกรองจากรูปแบบสัญญาณ — ยังไม่ยืนยัน ต้องตรวจด้วยเครื่องตรวจเฉพาะ", unconfirmed = true,
+                lat = pos?.lat, lon = pos?.lon, posKind = pos?.kind, macs = listOf(macOf(s.id)),
             )
         }
 
@@ -283,7 +373,7 @@ object Findings {
                     listOf(FSource(SrcKind.BLE, s.cat, "${s.level.toInt()} dBm · MAC ${macOf(s.id)}", s.firstSeen)),
                     first(id, s.firstSeen), s.seen, s.hits, listOf(s.id), dbm = s.level, range = "~" + distWord(s.level),
                     confidence = if (s.tracker) "สูง" else "ต่ำ", why = why, unconfirmed = lvl != Level.ALERT,
-                    lat = pos?.first, lon = pos?.second, posKind = pos?.third, macs = listOf(macOf(s.id)),
+                    lat = pos?.lat, lon = pos?.lon, posKind = pos?.kind, macs = listOf(macOf(s.id)),
                 )
             }
 
@@ -362,10 +452,12 @@ object Findings {
 
     /** หยุดสแกน: เลิกแสดงสถานะสด (ประวัติใน log ยังอยู่สำหรับรายงาน) */
     fun stopped() {
+        seenMem?.let { saveSeen(System.currentTimeMillis(), force = true) }
         list.value = emptyList(); area.value = Level.INFO
     }
 
     fun clear() {
+        seenMem?.let { saveSeen(System.currentTimeMillis(), force = true) }
         list.value = emptyList(); area.value = Level.INFO; log.value = emptyMap(); trail.value = emptyMap()
         lastIncident.value = 0; dismissed.value = emptySet()
     }

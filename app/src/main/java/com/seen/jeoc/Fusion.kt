@@ -1,5 +1,6 @@
 package com.seen.jeoc
 
+import com.seen.jeoc.scan.Acoustic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -52,8 +53,14 @@ data class Target(
     val lastSeen: Long,
     val model: ModelInfo?,
 ) {
-    val sources: Int get() = sigs.map { it.band }.distinct().size + (if (drone != null) 1 else 0) + (if (hum) 1 else 0)
-    val confidence: String get() = when { drone != null || sources >= 3 -> "สูง"; sources == 2 -> "กลาง"; else -> "ต่ำ" }
+    /**
+     * จำนวน "ชนิดเซนเซอร์" ที่ยืนยัน (V6.2): วิทยุ Wi‑Fi/BLE = 1 · Remote ID = 1 · เสียงโดรนที่ยังสด = 1
+     * MAC/BSSID หลายตัวของเครื่องเดียวกัน หรือหลายย่านของเครื่องเดียวกัน ไม่นับเป็นหลายแหล่ง
+     */
+    val sources: Int get() = (if (sigs.isNotEmpty()) 1 else 0) + (if (drone != null) 1 else 0) + (if (hum) 1 else 0)
+    /** จำนวนย่านความถี่ที่เห็น (ข้อมูลประกอบ ไม่ใช่แหล่งยืนยัน) */
+    val bands: Int get() = sigs.map { it.band }.distinct().size
+    val confidence: String get() = when { drone != null || sources >= 3 -> "สูง"; sources == 2 || bands >= 2 -> "กลาง"; else -> "ต่ำ" }
     val threat: Threat get() = if (drone != null || sources >= 2) Threat.HIGH else Threat.MEDIUM
     val best: Sig? get() = sigs.maxByOrNull { it.level }
     val remoteIdText: String get() = when {
@@ -91,7 +98,10 @@ object Fusion {
         val sigs = Hub.signals.value.values.filter {
             it.kind == Kind.DRONE && !it.id.startsWith("rid-") && now - it.seen < 120_000
         }
-        val hum = Hub.audioHum.value
+        // V6.2: ใช้เฉพาะผลจำแนกเสียงโดรนที่ยังสด (ไม่ใช้ตัวจับเสียงหึ่งรุ่นเก่าที่ค้าง true จากพัดลม/แอร์)
+        val ac = Acoustic.result.value
+        val hum = now - Acoustic.lastDetect < 8_000 && ac.conf >= 45 &&
+            ac.cls in setOf(Acoustic.Cls.SHAHED, Acoustic.Cls.FPV, Acoustic.Cls.FIXEDWING)
         val old = levelHist.value
         levelHist.value = sigs.associate { sg ->
             sg.id to ((old[sg.id] ?: emptyList()) + (if (now - sg.seen < Hub.windowOf(sg.band)) sg.level else Float.NaN)).takeLast(240)

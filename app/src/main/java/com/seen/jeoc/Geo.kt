@@ -37,6 +37,8 @@ data class Estimate(
     val n: Int,
     val quality: String,
     val moving: Boolean,
+    /** true = ได้ตำแหน่งจากการวัดหลายจุด · false = ยืนจุดเดียว (ตำแหน่ง = ตำแหน่งเรา) */
+    val located: Boolean = true,
 )
 
 data class DronePt(val lat: Double, val lon: Double, val altM: Float?, val t: Long)
@@ -143,7 +145,7 @@ object GeoStore {
         val dModel = 10.0.pow((ref - maxR) / (10 * n)).coerceIn(3.0, 8000.0)
         val strongest = recent.maxBy { it.rssi }
         return if (spread < 15 || recent.size < 3) {
-            Estimate(s.id, strongest.lat, strongest.lon, dModel, recent.size, "ระยะโดยประมาณ (ยังไม่ได้เคลื่อนที่)", false)
+            Estimate(s.id, strongest.lat, strongest.lon, dModel, recent.size, "ระยะโดยประมาณ (ยังไม่ได้เคลื่อนที่)", false, located = false)
         } else {
             var rss = 0.0
             for (p in recent) {

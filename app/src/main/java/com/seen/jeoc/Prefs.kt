@@ -86,6 +86,8 @@ object Prefs {
     var falseCount: Int get() = int("falseCount", 0); set(v) = put("falseCount", v)
     /** สมุดจดจำอุปกรณ์ที่เคยตามมา: "id|เวลา|ป้าย" คั่นด้วย \n (สูงสุด 100) */
     var followMem: String get() = str("followMem", ""); set(v) = put("followMem", v)
+    /** V6.2 สมุดจำอุปกรณ์ลักษณะโดรนที่เคยพบ: "id|first|last|lat|lon|label" ต่อบรรทัด (สูงสุด 200 · ลบเกิน 30 วัน) */
+    var droneSeen: String get() = str("droneSeen", ""); set(v) = put("droneSeen", v)
     /** ใส่ MAC ของอุปกรณ์บุคคลทั่วไปในรายงาน (ค่าเริ่มต้นปิด — เฉพาะเป้าหมาย/ต้องสงสัย) */
     var bystanderMac: Boolean get() = bool("bystanderMac", false); set(v) = put("bystanderMac", v)
 }

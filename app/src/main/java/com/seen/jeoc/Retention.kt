@@ -107,6 +107,7 @@ object Retention {
         ctx.cacheDir.listFiles()?.filter { it.name.startsWith("SEEN_JEOC_") }?.forEach { it.delete() }
         Conv.clear(); Speech.clear()
         Hub.clear()
+        Findings.forgetSeen()
         Recorder.refresh(ctx)
         refresh(ctx)
         Hub.addEvent(Sev.INFO, "ลบข้อมูลทั้งหมดแล้ว", "")
