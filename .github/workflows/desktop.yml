@@ -1,0 +1,51 @@
+name: Build SEEN.JEOC Desktop (Windows)
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'desktop/**', '.github/workflows/desktop.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: pip install -r desktop/requirements.txt pyinstaller
+      - name: Self-test (source)
+        working-directory: desktop
+        run: python seen_desktop.py --selftest; type "$env:LOCALAPPDATA\SEEN.JEOC Desktop\selftest.txt"
+      - name: Build exe
+        working-directory: desktop
+        run: >
+          pyinstaller --noconfirm --onefile --noconsole --name "SEEN.JEOC-Desktop" --icon icon.ico
+          --add-data "ui.html;." --add-data "logo_small.png;."
+          --collect-all winrt --collect-all bleak --collect-all sounddevice --hidden-import demo
+          seen_desktop.py
+      - name: Self-test (exe)
+        working-directory: desktop
+        run: |
+          Remove-Item "$env:LOCALAPPDATA\SEEN.JEOC Desktop\selftest.txt" -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "dist\SEEN.JEOC-Desktop.exe" -ArgumentList "--selftest" -Wait -PassThru
+          Get-Content "$env:LOCALAPPDATA\SEEN.JEOC Desktop\selftest.txt"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          (Get-Item "dist\SEEN.JEOC-Desktop.exe").Length
+          (Get-FileHash "dist\SEEN.JEOC-Desktop.exe" -Algorithm SHA256).Hash | Tee-Object -FilePath dist\SHA256.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: SEEN.JEOC-Desktop
+          path: desktop/dist/SEEN.JEOC-Desktop.exe
+      - name: Publish to Releases (desktop-latest)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete desktop-latest -y --cleanup-tag || true
+          gh release create desktop-latest desktop/dist/SEEN.JEOC-Desktop.exe desktop/dist/SHA256.txt --title "SEEN.JEOC Desktop (build ${{ github.run_number }})" --notes "SEEN.JEOC Desktop สำหรับ Windows 10/11 — ดับเบิลคลิกเพื่อเปิด ไม่ต้องติดตั้ง · รับสัญญาณอย่างเดียว"

@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>SEEN.JEOC Desktop</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#0B0D12;--panel:#111319;--card:#171B24;--line:#242A36;--text:#F5F7FA;--dim:#9AA3B2;--muted:#7C8594;
+--sky:#4AA8FF;--red:#E5141E;--danger:#FF4D57;--warn:#FF8A8F;--gold:#D4AF61;--sus:#E6EAF2}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI","Leelawadee UI",Tahoma,sans-serif;font-size:14px}
+button{font:inherit;cursor:pointer}
+.flag{display:flex;height:3px}.flag i{flex:1}.flag i:nth-child(1){background:#E5141E}.flag i:nth-child(2){background:#1F4FD1}.flag i:nth-child(3){background:#4AA8FF}
+#app{display:grid;grid-template-columns:232px 1fr;height:calc(100% - 3px)}
+aside{background:#08090D;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px}
+.brand{display:flex;gap:10px;align-items:center;padding:0 6px 16px}
+.brand img{width:40px;height:48px;object-fit:contain}
+.brand b{font-size:17px;letter-spacing:.4px}.brand small{display:block;color:var(--dim);font-size:11px}
+.badge{font-size:10px;font-weight:700;color:var(--bg);background:var(--gold);padding:1px 6px;border-radius:5px;vertical-align:middle}
+nav button{display:flex;align-items:center;gap:11px;width:100%;border:0;background:transparent;color:var(--dim);padding:11px 12px;border-radius:12px;margin-bottom:3px;font-size:14px;text-align:left}
+nav button:hover{background:#121722;color:var(--text)}
+nav button.on{background:#15263B;color:var(--sky);font-weight:600}
+nav svg{flex:none}
+.side-foot{margin-top:auto;font-size:11px;color:var(--muted);padding:8px 6px;line-height:1.6}
+main{display:flex;flex-direction:column;min-width:0}
+header{display:flex;align-items:center;gap:14px;padding:14px 24px;border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:20px}
+.mission{color:var(--dim);font-size:12.5px;font-family:Consolas,monospace}
+.sp{flex:1}
+.pill{font-size:12px;color:#A9D3FF;background:#141A25;border:1px solid #2C4466;padding:6px 12px;border-radius:999px;display:flex;gap:6px;align-items:center}
+.pill.on{color:var(--gold);border-color:rgba(212,175,97,.55)}
+.btn{border:0;border-radius:999px;padding:9px 18px;font-weight:700;min-height:38px}
+.btn.go{background:var(--sky);color:var(--bg)}.btn.stop{background:var(--red);color:#fff}
+.btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--line);font-weight:500}
+.rec{color:var(--danger);font-weight:700;font-size:12px;display:flex;gap:6px;align-items:center}
+.rec i{width:7px;height:7px;border-radius:50%;background:var(--danger);display:inline-block}
+#view{flex:1;overflow:auto;padding:20px 24px 28px}
+.grid{display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.h2{font-size:15px;font-weight:600;margin:4px 0 10px;display:flex;align-items:center;gap:8px}
+.h2 small{font-weight:400;color:var(--dim);font-size:12px;margin-left:auto}
+.banner{display:flex;align-items:center;gap:16px;border-radius:18px;padding:16px 20px;border:1px solid}
+.banner .t{font-size:26px;font-weight:700;line-height:1.1}
+.banner .s{font-size:13px;opacity:.85;margin-top:2px}
+.b0{background:rgba(74,168,255,.08);border-color:rgba(74,168,255,.35);color:#A9D3FF}
+.b1{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.3);color:var(--sus)}
+.b2{background:rgba(255,138,143,.10);border-color:rgba(255,138,143,.4);color:var(--warn)}
+.b3{background:rgba(229,20,30,.16);border-color:var(--danger);color:#fff}
+.sensors{display:flex;gap:8px;flex-wrap:wrap}
+.sens{display:flex;gap:7px;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:7px 12px;font-size:12.5px;color:var(--muted)}
+.sens.ok{color:var(--sky);border-color:#2C4466;background:#111b29}
+.sens .st{color:var(--dim);font-size:11.5px}
+.groups{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.tile{background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;text-align:left;color:var(--text);min-height:84px}
+.tile:hover{border-color:#3a4252}.tile.sel{border-color:var(--sky);background:#132033}
+.tile .top{display:flex;align-items:center}.tile .n{margin-left:auto;font-size:20px;font-weight:700}
+.tile .nm{font-size:12.5px;margin-top:4px}.tile .lv{font-size:11px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.new{font-size:10px;font-weight:700;color:var(--gold);border:1px solid rgba(212,175,97,.6);border-radius:5px;padding:0 4px}
+.fcard{display:flex;gap:12px;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
+.fcard .bar{width:4px;border-radius:3px;flex:none}
+.fcard .ic{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+.fcard .tt{font-weight:600;font-size:14.5px}.fcard .sb{font-size:12px;color:var(--dim);margin-top:2px;line-height:1.45}
+.fcard .rt{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.lvb{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.L3{background:var(--red);color:#fff}.L2{background:rgba(255,138,143,.15);color:var(--warn)}.L1{background:rgba(255,255,255,.14);color:var(--sus)}.L0{background:rgba(74,168,255,.14);color:#A9D3FF}
+.mut{color:var(--muted);font-size:11.5px}
+.mono{font-family:Consolas,monospace}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--dim);border-radius:999px;padding:6px 13px;font-size:12.5px}
+.chip.on{background:var(--sky);border-color:var(--sky);color:var(--bg);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--dim);font-weight:600;padding:8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+td{padding:7px 8px;border-bottom:1px solid #1d222c;vertical-align:top}
+tr.t3 td:first-child{border-left:3px solid var(--danger)}tr.t2 td:first-child{border-left:3px solid var(--warn)}tr.t1 td:first-child{border-left:3px solid #fff}
+.bars{display:inline-block;width:70px;height:6px;background:#1d222c;border-radius:3px;vertical-align:middle;overflow:hidden}.bars i{display:block;height:100%;background:var(--sky)}
+input,select,textarea{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+label.f{display:block;font-size:12.5px;color:var(--dim);margin:10px 0 4px}
+.row{display:flex;gap:10px;align-items:center}
+.two{display:grid;grid-template-columns:1.45fr 1fr;gap:14px}
+.ev{font-size:12px;padding:6px 0;border-bottom:1px solid #1d222c;color:var(--dim)}.ev b{color:var(--text);font-weight:500}
+.tog{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #1d222c}
+.tog .x{margin-left:auto}
+.sw{width:42px;height:24px;border-radius:12px;background:#2a303c;position:relative;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#cfd6e0;transition:.15s}
+.sw.on{background:var(--sky)}.sw.on::after{left:21px;background:#fff}
+.note{background:rgba(212,175,97,.08);border:1px solid rgba(212,175,97,.35);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.55}
+.danger{background:rgba(229,20,30,.10);border:1px solid rgba(255,77,87,.4);border-radius:12px;padding:10px 12px;font-size:12.5px}
+#map{height:560px;border-radius:14px;border:1px solid var(--line)}
+.leaflet-container{background:#0E121A}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9999}
+.modal .box{width:520px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px}
+.warm{display:flex;align-items:center;gap:14px}
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid #23344F;border-top-color:var(--sky);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+canvas{width:100%;display:block}
+.empty{color:var(--muted);text-align:center;padding:30px 10px}
+</style>
+</head>
+<body>
+<div class="flag"><i></i><i></i><i></i></div>
+<div id="app">
+  <aside>
+    <div class="brand"><img src="/logo.png" alt="ตราหน่วย"><div><b>SEEN.JEOC</b> <span class="badge" id="ver">V6.4</span><small>Desktop · รับสัญญาณอย่างเดียว</small></div></div>
+    <nav id="nav"></nav>
+    <div class="side-foot">ตรวจด้วย Wi‑Fi / Bluetooth / ไมโครโฟน ของคอมพิวเตอร์เครื่องนี้<br>ไม่ส่งคลื่น · ไม่ต้องต่อมือถือ</div>
+  </aside>
+  <main>
+    <header>
+      <div><h1 id="title">ภาพรวม</h1><div class="mission" id="mission">—</div></div>
+      <div class="sp"></div>
+      <span class="rec" id="rec" style="display:none"><i></i>REC</span>
+      <button class="pill" id="baseBtn" title="บันทึกสภาพคลื่นตอนนี้เป็นฐาน แล้วแสดงสิ่งที่เข้ามาใหม่">● ตั้งรับ</button>
+      <button class="btn go" id="scanBtn">สแกน</button>
+    </header>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="modal"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const I={
+ home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v9h14v-9"/>',
+ detect:'<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/>',
+ list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/>',
+ mic:'<rect x="9.2" y="3" width="5.6" height="10.5" rx="2.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><line x1="12" y1="17.5" x2="12" y2="21"/>',
+ map:'<path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.4"/>',
+ doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><line x1="9" y1="12" x2="16" y2="12"/><line x1="9" y1="16" x2="16" y2="16"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+ DRONE:'<circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="18" r="2.4"/><rect x="9" y="9" width="6" height="6" rx="1.4"/><line x1="7.8" y1="7.8" x2="10" y2="10"/><line x1="16.2" y1="7.8" x2="14" y2="10"/><line x1="7.8" y1="16.2" x2="10" y2="14"/><line x1="16.2" y1="16.2" x2="14" y2="14"/>',
+ JAM:'<path d="M3 12a9 9 0 0 1 18 0"/><path d="M6.5 12a5.5 5.5 0 0 1 11 0"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><line x1="4" y1="20" x2="20" y2="4"/>',
+ TRACKER:'<path d="M12 21s6-5.5 6-10.5a6 6 0 1 0-12 0C6 15.5 12 21 12 21z"/><circle cx="12" cy="10.5" r="2"/>',
+ CAMERA:'<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/><circle cx="9.5" cy="12" r="2.2"/>',
+ WIFI:'<path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8 15.5a6 6 0 0 1 8 0"/><path d="M2 9.5a14 14 0 0 1 20 0"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/>',
+ BLE:'<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
+ CELL:'<line x1="12" y1="10" x2="12" y2="21"/><path d="M8 6.5a5.5 5.5 0 0 1 8 0"/><path d="M5.5 4a9 9 0 0 1 13 0"/><line x1="8" y1="21" x2="16" y2="21"/>',
+ AIR:'<path d="M10.5 3.5c0-.8.7-1.5 1.5-1.5s1.5.7 1.5 1.5V9l7 4v2l-7-2v4.5l2 1.5v1.5L12 19l-3.5 1v-1.5l2-1.5V13l-7 2v-2l7-4z"/>',
+ UNKNOWN:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7v.5"/><circle cx="12" cy="17" r=".9" fill="currentColor"/>',
+ warn:'<path d="M12 3l9 16H3z"/><line x1="12" y1="10" x2="12" y2="14"/><circle cx="12" cy="16.6" r=".9" fill="currentColor"/>',
+ ok:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+};
+const svg=(k,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]||''}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LV=['ปกติ','ต้องสงสัย','เฝ้าระวัง','เตือน'];
+const BAR=['#4AA8FF','#FFFFFF','#FF8A8F','#FF4D57'];
+const ICBG=[['#1A2433','#4AA8FF'],['#FFFFFF','#0B0D12'],['#FF8A8F','#0B0D12'],['#E5141E','#FFFFFF']];
+const PAGES=[['home','ภาพรวม','home'],['detect','สิ่งที่ตรวจพบ','detect'],['signals','สัญญาณทั้งหมด','list'],['sound','เสียง','mic'],['map','แผนที่','map'],['report','รายงาน','doc'],['settings','ตั้งค่า','gear']];
+let S=null,page='home',sel=null,filt='all',q='',mapObj=null,mapLayer=null;
+const post=(p,b={})=>fetch(p,{method:'POST',headers:{'Content-Type':'application/json','X-Seen':'1'},body:JSON.stringify(b)});
+const hhmmss=s=>{s=Math.max(0,Math.floor(s));return [s/3600|0,(s/60|0)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':')};
+const tm=t=>new Date(t*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
+
+function renderNav(){document.getElementById('nav').innerHTML=PAGES.map(([k,n,ic])=>`<button class="${page===k?'on':''}" onclick="go('${k}')">${svg(ic,19)}${n}</button>`).join('')}
+function go(p){page=p;renderNav();document.getElementById('title').textContent=PAGES.find(x=>x[0]===p)[1];render(true)}
+
+function fcard(f,actions=false){
+  const [bg,fg]=ICBG[f.level];
+  const rv=S.review[f.id];
+  const acts=actions?`<div class="row" style="margin-top:8px;gap:6px">
+    <button class="chip ${rv==='ok'?'on':''}" onclick="rev('${esc(f.id)}','ok')">ยืนยัน</button>
+    <button class="chip ${rv==='no'?'on':''}" onclick="rev('${esc(f.id)}','no')">ตรวจแล้วไม่ใช่</button></div>`:'';
+  const rid=f.rid&&f.rid.lat?`<div class="mut mono">Remote ID ${f.rid.lat.toFixed(5)}, ${f.rid.lon.toFixed(5)}${f.rid.height!=null?' · สูง '+Math.round(f.rid.height)+' ม.':''}${f.rid.op_lat?' · ผู้บังคับ '+f.rid.op_lat.toFixed(5)+', '+f.rid.op_lon.toFixed(5):''}</div>`:'';
+  return `<div class="fcard"><div class="bar" style="background:${BAR[f.level]}"></div>
+   <div class="ic" style="background:${bg};color:${fg}">${svg(f.group,24)}</div>
+   <div style="flex:1;min-width:0"><div class="tt">${esc(f.title)}</div>
+   <div class="sb">${esc(f.kind)} · ${esc(f.band)}${f.rssi!=null?' · '+f.rssi+' dBm · ~'+esc(f.dist):''}${f.n>1?' · '+f.n+' สัญญาณของเครื่องเดียวกัน':''}</div>
+   <div class="sb">ทำไมถึงระดับนี้: ${esc(f.why)} <span style="color:var(--gold)">[หลักฐาน: ${esc(f.evidence.join(' + '))}]</span></div>
+   ${f.macs.length?`<div class="mut mono">${f.macs.slice(0,3).map(esc).join(' · ')}</div>`:''}${rid}${acts}</div>
+   <div class="rt"><span class="lvb L${f.level}">${LV[f.level]}</span><span class="mut">${tm(f.first)}</span></div></div>`;
+}
+function rev(id,v){post('/api/review',{id,v:S.review[id]===v?null:v}).then(poll)}
+
+function tiles(){
+  return `<div class="groups">${S.groups.map(g=>{
+    const col=g.count&&g.level?BAR[g.level]:(g.count?'#C9D3E0':'#5B6372');
+    return `<button class="tile ${sel===g.key?'sel':''}" style="${g.count&&g.level>=2?'border-color:rgba(255,138,143,.5)':''}" onclick="sel=sel==='${g.key}'?null:'${g.key}';render(true)">
+     <div class="top" style="color:${col}">${svg(g.key,20)}<span class="n" style="color:${g.count?'var(--text)':'#5B6372'}">${g.na?'—':g.count}</span></div>
+     <div class="nm">${esc(g.short)}</div>
+     <div class="lv">${g.na?'คอมรับไม่ได้':(g.count?`<span style="color:${g.level?BAR[g.level]:'var(--muted)'}">${LV[g.level]}</span>`:'ไม่พบ')}${g.fresh?`<span class="new">ใหม่ ${g.fresh}</span>`:''}</div></button>`}).join('')}</div>`;
+}
+
+function pageHome(){
+  const a=S.area, warming=S.running&&S.sensors<2&&(S.now-S.start)<30;
+  const banner=!S.running?`<div class="banner b0">${svg('ok',36)}<div><div class="t">หยุดสแกน</div><div class="s">กด “สแกน” เพื่อเริ่มเฝ้าระวังด้วย Wi‑Fi / Bluetooth / ไมโครโฟนของคอมพิวเตอร์</div></div></div>`
+   :warming?`<div class="banner b0"><div class="spin"></div><div><div class="t">กำลังเปิดเซนเซอร์ ${S.sensors}/4</div><div class="s">รอ Wi‑Fi / Bluetooth / ไมโครโฟน / ตำแหน่ง พร้อมก่อนประเมินพื้นที่</div></div></div>`
+   :`<div class="banner b${a.level}">${svg(a.level?'warn':'ok',36)}<div><div class="t">${a.th}</div><div class="s">${S.findings.length?'พบ '+S.findings.length+' สิ่งที่ต้องดู':'กำลังเฝ้าระวัง · ไม่พบสิ่งผิดปกติ'}</div></div>
+     <div class="sp"></div><button class="btn ghost" onclick="go('report')">${svg('doc',16)} ทำรายงาน</button></div>`;
+  const sens=[['wifi','Wi‑Fi','WIFI'],['ble','Bluetooth','BLE'],['mic','ไมโครโฟน','mic'],['loc','ตำแหน่ง','map']].map(([k,n,ic])=>
+   `<div class="sens ${S.ok[k]?'ok':''}">${svg(ic,16)}<b style="font-weight:600">${n}</b><span class="st">${esc(S.status[k])}</span></div>`).join('');
+  const fl=S.findings.length?S.findings.map(f=>fcard(f)).join(''):`<div class="empty">${S.running?'ยังไม่พบสิ่งที่ต้องดู':'ยังไม่ได้สแกน'}</div>`;
+  const ev=S.events.length?S.events.map(e=>`<div class="ev"><span class="mono">${tm(e.t)}</span> · <b style="color:${e.level>=2?'var(--warn)':'var(--text)'}">${esc(e.text)}</b></div>`).join(''):'<div class="mut">ยังไม่มีเหตุการณ์</div>';
+  const selG=sel?S.groups.find(g=>g.key===sel):null;
+  const selList=selG?`<div class="card" style="margin-top:12px"><div class="h2">${svg(sel,18)}${esc(selG.th)}<small>${esc(selG.note)}</small></div>${sigTable(S.signals.filter(r=>r.group===sel).slice(0,60))}</div>`:'';
+  return `<div class="grid">${banner}<div class="sensors">${sens}</div>
+   <div class="two"><div><div class="h2">สิ่งที่ตรวจพบ<small>เรียงตามความรุนแรง</small></div>${fl}</div>
+   <div><div class="h2">กลุ่มคลื่นที่เห็นตอนนี้<small>สัญญาณ ${S.total} · แตะเพื่อดูรายการ</small></div>${tiles()}${selList}
+   <div class="card" style="margin-top:12px"><div class="h2">เหตุการณ์</div><div style="max-height:260px;overflow:auto">${ev}</div></div></div></div></div>`;
+}
+
+function sigTable(rows){
+  if(!rows.length) return '<div class="empty">ไม่มีสัญญาณ</div>';
+  return `<div style="max-height:62vh;overflow:auto"><table><tr><th>ชื่อ</th><th>ประเภท / เหตุผล</th><th>ย่าน</th><th>ช่อง</th><th>dBm</th><th>MAC</th><th>ระดับ</th></tr>${rows.map(r=>{
+   const pct=Math.max(4,Math.min(100,(r.rssi+100)*1.6));
+   return `<tr class="t${r.level}"><td><b style="font-weight:600">${esc(r.name)}</b>${r.fresh?' <span class="new">ใหม่</span>':''}</td><td>${esc(r.kind)}${r.why?`<div class="mut">${esc(r.why)}</div>`:''}</td><td>${esc(r.band)}</td><td>${r.ch??'—'}</td>
+   <td><span class="bars"><i style="width:${pct}%"></i></span> ${r.rssi}</td><td class="mono">${esc(r.mac)}${r.random?' <span class="mut">(สุ่ม)</span>':''}</td><td><span class="lvb L${r.level}">${LV[r.level]}</span></td></tr>`}).join('')}</table></div>`;
+}
+
+function pageDetect(){
+  const fl=S.findings.length?S.findings.map(f=>fcard(f,true)).join(''):`<div class="empty">${S.running?'ยังไม่พบสิ่งที่ต้องดู — แอปจะแจ้งพร้อมเหตุผลเมื่อพบ':'ยังไม่ได้สแกน'}</div>`;
+  return `<div class="two"><div><div class="h2">สิ่งที่ตรวจพบ<small>กด “ยืนยัน / ตรวจแล้วไม่ใช่” ก่อนออกรายงาน</small></div>${fl}</div>
+  <div><div class="h2">9 กลุ่มคลื่น</div>${tiles()}<div class="note" style="margin-top:12px">กติกาเดียวกับแอปมือถือ V6.4: <b>“เตือน”</b> ต้องมี Remote ID หรือวิทยุ + เสียงตรงกัน · Wi‑Fi อย่างเดียว / เสียงอย่างเดียว = “เฝ้าระวัง · ยังไม่ยืนยัน” · กล้อง/ดักฟังเป็นการคัดกรองเบื้องต้น</div></div></div>`;
+}
+
+function pageSignals(){
+  const F=[['all','ทั้งหมด'],['threat','เฉพาะที่ต้องดู'],['2.4 GHz','2.4 GHz'],['5 GHz','5 GHz'],['6 GHz','6 GHz'],['BLE','Bluetooth'],['fresh','ใหม่']];
+  let rows=S.signals;
+  if(filt==='threat') rows=rows.filter(r=>r.level>0||r.group==='DRONE');
+  else if(filt==='fresh') rows=rows.filter(r=>r.fresh);
+  else if(filt!=='all') rows=rows.filter(r=>r.band===filt);
+  if(q) rows=rows.filter(r=>(r.name+r.mac+r.kind).toLowerCase().includes(q.toLowerCase()));
+  return `<div class="card"><div class="row" style="margin-bottom:10px"><div class="chips" style="margin:0">${F.map(([k,n])=>`<button class="chip ${filt===k?'on':''}" onclick="filt='${k}';render(true)">${n}</button>`).join('')}</div><div class="sp"></div>
+   <input id="q" placeholder="ค้นหาชื่อ / MAC / ประเภท" style="width:260px" value="${esc(q)}" oninput="q=this.value;render(true,'q')"></div>
+   <div class="mut" style="margin-bottom:6px">แสดง ${rows.length} จาก ${S.total} สัญญาณ · ${S.settings.hide_mac?'ปิดบัง MAC/ชื่อของบุคคลทั่วไป (PDPA)':'แสดง MAC เต็ม — ใช้ภายในหน่วยเท่านั้น'}</div>${sigTable(rows)}</div>`;
+}
+
+function pageSound(){
+  const sd=S.sound, on=(S.now-sd.last)<8&&sd.score>=45;
+  return `<div class="grid"><div class="card"><div class="h2">${svg('mic',18)}สเปกตรัมเสียงจากไมโครโฟน<small>20 Hz – 20 kHz · ระดับรวม ${S.audio_db>-99?Math.round(S.audio_db)+' dBFS':'—'}</small></div>
+   <canvas id="spec" height="300"></canvas>
+   <div class="row" style="margin-top:10px"><div class="banner ${on?'b2':'b0'}" style="flex:1;padding:10px 14px"><div><div style="font-weight:700;font-size:16px">${on?'เสียงคล้ายใบพัด (ยังไม่ยืนยัน)':'ไม่พบเสียงคล้ายใบพัด'}</div>
+   <div class="s">คะแนน ${Math.round(sd.score)}/70${sd.f0?' · f0 ≈ '+Math.round(sd.f0)+' Hz':''} · เสียงอย่างเดียวขึ้นได้สูงสุด “เฝ้าระวัง”</div></div></div></div></div>
+   <div class="note">พัดลม แอร์ เครื่องยนต์ ทำให้เกิดฮาร์มอนิกคล้ายใบพัดได้ — ใช้เป็นหลักฐานเสริม · ปิด/เปิดไมโครโฟนได้ที่ ตั้งค่า</div></div>`;
+}
+function drawSpec(){
+  const c=document.getElementById('spec'); if(!c) return;
+  const w=c.width=c.clientWidth*devicePixelRatio, h=c.height=300*devicePixelRatio, x=c.getContext('2d');
+  x.clearRect(0,0,w,h); x.strokeStyle='#242A36'; x.lineWidth=1;
+  for(let db=-120;db<=0;db+=20){const y=h-(db+120)/120*h;x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke()}
+  const sp=S.spectrum; if(!sp.length) return;
+  x.beginPath(); sp.forEach((v,i)=>{const px=i/(sp.length-1)*w, py=h-Math.max(0,(v+120))/120*h; i?x.lineTo(px,py):x.moveTo(px,py)});
+  x.lineTo(w,h);x.lineTo(0,h);x.closePath(); const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0,'rgba(255,138,143,.55)'); g.addColorStop(1,'rgba(255,138,143,.05)'); x.fillStyle=g; x.fill();
+  x.strokeStyle='#FF8A8F'; x.lineWidth=2*devicePixelRatio; x.stroke();
+  x.fillStyle='#7C8594'; x.font=`${11*devicePixelRatio}px Segoe UI`;
+  [[50,'50'],[100,'100'],[500,'500'],[1000,'1k'],[5000,'5k'],[10000,'10k']].forEach(([f,l])=>{const px=Math.log(f/20)/Math.log(1000)*w;x.fillText(l,px+3,h-6)});
+  if(S.sound.f0){const px=Math.log(S.sound.f0/20)/Math.log(1000)*w;x.strokeStyle='#D4AF61';x.beginPath();x.moveTo(px,0);x.lineTo(px,h);x.stroke();x.fillStyle='#D4AF61';x.fillText(Math.round(S.sound.f0)+' Hz',px+4,14*devicePixelRatio)}
+}
+
+function pageMap(){
+  return `<div class="grid"><div id="map"></div><div class="mut">${S.loc?`ตำแหน่งเครื่องนี้ ${S.loc.lat.toFixed(5)}, ${S.loc.lon.toFixed(5)} (±${Math.round(S.loc.acc)} ม.) · MGRS ${esc(S.mgrs)}`:'ยังไม่มีพิกัด — เปิด ตั้งค่า Windows › ความเป็นส่วนตัวและความปลอดภัย › ตำแหน่ง'} · หมุดแดงทึบ = โดรนจาก Remote ID (พิกัดจริง) · คอมพิวเตอร์อยู่กับที่ จึงไม่ประมาณตำแหน่งจากแรงสัญญาณ</div></div>`;
+}
+function drawMap(){
+  const el=document.getElementById('map'); if(!el||typeof L==='undefined'){ if(el) el.innerHTML='<div class="empty">โหลดแผนที่ไม่ได้ (ต้องใช้อินเทอร์เน็ต)</div>'; return;}
+  if(!mapObj||mapObj._container!==el){mapObj=L.map(el,{zoomControl:true}).setView(S.loc?[S.loc.lat,S.loc.lon]:[13.75,100.5],S.loc?16:6);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(mapObj); mapLayer=L.layerGroup().addTo(mapObj)}
+  mapLayer.clearLayers();
+  if(S.loc){L.circle([S.loc.lat,S.loc.lon],{radius:S.loc.acc||30,color:'#4AA8FF',weight:1,fillOpacity:.12}).addTo(mapLayer);
+    L.circleMarker([S.loc.lat,S.loc.lon],{radius:7,color:'#fff',weight:2.5,fillColor:'#4AA8FF',fillOpacity:1}).bindTooltip('เครื่องนี้').addTo(mapLayer)}
+  S.findings.filter(f=>f.rid&&f.rid.lat).forEach(f=>{
+    L.circleMarker([f.rid.lat,f.rid.lon],{radius:9,color:'#fff',weight:2.5,fillColor:'#E5141E',fillOpacity:1}).bindTooltip(esc(f.title)).addTo(mapLayer);
+    if(f.rid.op_lat) L.circleMarker([f.rid.op_lat,f.rid.op_lon],{radius:7,color:'#E5141E',weight:3,fill:false}).bindTooltip('ผู้บังคับ').addTo(mapLayer);
+  });
+}
+
+function pageReport(){
+  const s=S.settings, all=Object.values(S.findings);
+  return `<div class="two"><div class="grid">
+   <div class="card"><div class="h2">${svg('doc',18)}สร้างรายงาน<small>ผู้รายงาน ${esc(s.reporter)}</small></div>
+    <div class="row"><button class="btn go" onclick="window.open('/report','report','width=980,height=1000')">เปิดรายงาน A4 (พิมพ์ / บันทึก PDF)</button>
+    <button class="btn ghost" onclick="location.href='/api/csv'">ดาวน์โหลด CSV</button></div>
+    <div class="mut" style="margin-top:8px">รายงานแยก 9 กลุ่มคลื่น · ภัยที่ต้องดู / สภาพแวดล้อมคลื่น · สรุปสั้นเขียนตามหลักฐานจริง · มี MGRS เมื่อมีพิกัด</div></div>
+   <div class="card"><div class="h2">ทบทวนก่อนออกรายงาน<small>ข้อ “ไม่ใช่” จะไม่นับในสรุป</small></div>${all.length?all.map(f=>fcard(f,true)).join(''):'<div class="empty">ยังไม่มีรายการให้ทบทวน</div>'}</div></div>
+   <div class="card"><div class="h2">หัวรายงาน</div>
+    ${[['unit','หน่วย'],['reporter','ผู้รายงาน'],['position','ตำแหน่ง']].map(([k,n])=>`<label class="f">${n}</label><input value="${esc(s[k])}" onchange="setS('${k}',this.value)">`).join('')}
+    <label class="f">ชั้นความลับ</label><div class="chips">${['','ปกปิด','ลับ','ลับมาก'].map(v=>`<button class="chip ${s.classification===v?'on':''}" onclick="setS('classification','${v}')">${v||'ไม่ระบุ'}</button>`).join('')}</div>
+    <div class="tog">ปิดบัง MAC / ชื่ออุปกรณ์ของบุคคลทั่วไป (PDPA)<button class="sw x ${s.hide_mac?'on':''}" onclick="setS('hide_mac',${!s.hide_mac})"></button></div>
+    ${s.hide_mac?'':'<div class="danger" style="margin-top:8px">รายงานจะมี MAC และชื่ออุปกรณ์ของบุคคลทั่วไป — ใช้ภายในหน่วยเท่านั้น ห้ามเผยแพร่</div>'}</div></div>`;
+}
+function setS(k,v){post('/api/settings',{[k]:v}).then(poll)}
+
+function pageSettings(){
+  const s=S.settings;
+  return `<div class="two"><div class="card"><div class="h2">${svg('gear',18)}ตั้งค่า</div>
+   <div class="tog">ใช้ไมโครโฟนฟังเสียงใบพัด<button class="sw x ${s.mic?'on':''}" onclick="setS('mic',${!s.mic})"></button></div>
+   <div class="tog">ปิดบัง MAC / ชื่ออุปกรณ์บุคคลทั่วไป<button class="sw x ${s.hide_mac?'on':''}" onclick="setS('hide_mac',${!s.hide_mac})"></button></div>
+   <div style="margin-top:16px"><button class="btn stop" onclick="if(confirmQuit())post('/api/quit').then(()=>document.body.innerHTML='<div class=empty style=padding-top:30vh>ปิดโปรแกรมแล้ว ปิดหน้าต่างนี้ได้</div>')">ปิดโปรแกรม</button></div></div>
+   <div class="grid"><div class="note"><b>ถ้าไม่เห็น Wi‑Fi:</b> Windows 11 ต้องเปิด ตั้งค่า › ความเป็นส่วนตัวและความปลอดภัย › <b>ตำแหน่ง</b> › เปิด “บริการตำแหน่ง” และ “ให้แอปเดสก์ท็อปเข้าถึงตำแหน่งของคุณ”</div>
+   <div class="note"><b>ถ้าไม่เห็น Bluetooth:</b> เปิด Bluetooth ใน Windows (ตั้งค่า › Bluetooth และอุปกรณ์)</div>
+   <div class="note"><b>สิ่งที่คอมพิวเตอร์รับไม่ได้:</b> เสาโทรศัพท์, อากาศยาน ADS‑B, ดาวเทียม GNSS รายดวง, รีโมตโดรน 433–915 MHz — ใช้แอปมือถือ หรือเพิ่ม RTL‑SDR ในรุ่นถัดไป</div>
+   <div class="mut">SEEN.JEOC Desktop V${esc(S.version)} · ข้อมูลอยู่ในเครื่องนี้เท่านั้น · ไม่ส่งคลื่น</div></div></div>`;
+}
+function confirmQuit(){return true}
+
+function startDialog(){
+  const s=S.settings; let mode=s.mode, target=s.target;
+  const m=document.getElementById('modal');
+  const draw=()=>{m.innerHTML=`<div class="modal"><div class="box"><div class="h2" style="font-size:18px">เริ่มภารกิจสแกน</div>
+   <label class="f">ชื่อภารกิจ</label><input id="mi" value="${esc(s.mission)}">
+   <label class="f">ชื่อจุด / พื้นที่ (ต้องกรอก)</label><input id="pl" value="${esc(s.place)}" placeholder="เช่น อาคารบก. ชั้น 3">
+   <div class="mut mono" style="margin-top:6px">${S.mgrs?'พิกัดล่าสุด MGRS '+esc(S.mgrs):'พิกัดจะได้หลังเริ่มสแกน (ถ้าเปิดตำแหน่งใน Windows)'}</div>
+   <label class="f">โหมดพื้นที่</label><div class="chips">${['ชุมชน','ที่ตั้งหน่วย','ชายแดน'].map((n,i)=>`<button class="chip ${mode===i?'on':''}" data-m="${i}">${n}</button>`).join('')}</div>
+   <label class="f">เวลาสแกนเป้าหมาย</label><div class="chips">${[5,10,15,30].map(v=>`<button class="chip ${target===v?'on':''}" data-t="${v}">${v} นาที</button>`).join('')}</div>
+   <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn ghost" id="cx">ยกเลิก</button><button class="btn go" id="ok">เริ่มสแกน</button></div></div></div>`;
+   m.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{s.mission=mi.value;s.place=pl.value;mode=+b.dataset.m;draw()});
+   m.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{s.mission=mi.value;s.place=pl.value;target=+b.dataset.t;draw()});
+   cx.onclick=()=>m.innerHTML='';
+   ok.onclick=()=>{if(!pl.value.trim()){pl.style.borderColor='#FF4D57';pl.focus();return}
+     post('/api/start',{mission:mi.value||'ภารกิจ-01',place:pl.value.trim(),mode,target}).then(()=>{m.innerHTML='';poll()})};};
+  draw();
+}
+
+document.getElementById('scanBtn').onclick=()=>{if(!S) return; if(S.running) post('/api/stop').then(poll); else startDialog()};
+document.getElementById('baseBtn').onclick=()=>post('/api/baseline').then(poll);
+
+function header(){
+  const b=document.getElementById('scanBtn'); b.textContent=S.running?'หยุด':'สแกน'; b.className='btn '+(S.running?'stop':'go');
+  document.getElementById('rec').style.display=S.running?'flex':'none';
+  const base=document.getElementById('baseBtn'); base.classList.toggle('on',S.baseline); base.textContent=S.baseline?'● ตั้งรับอยู่':'● ตั้งรับ';
+  const el=S.running?S.now-S.start:0, tg=S.settings.target*60;
+  document.getElementById('mission').innerHTML=`${esc(S.settings.mission)} · ${esc(S.settings.place||'ไม่ระบุจุด')} · ${S.running?'กำลังสแกน '+hhmmss(el)+' / เป้า '+S.settings.target+' นาที':'หยุดสแกน'}${S.running&&el>=tg?' <span style="color:var(--sky)">✓ ครบเวลา</span>':''}`;
+  document.getElementById('ver').textContent='V'+S.version;
+}
+
+function render(force,keepFocus){
+  if(!S) return;
+  header();
+  if(!force&&(page==='report'||page==='settings')) return;   // ไม่วาดทับขณะพิมพ์
+  if(!force&&document.activeElement&&document.activeElement.tagName==='INPUT') return;
+  const v=document.getElementById('view');
+  const st=v.scrollTop;
+  if(page==='map'&&document.getElementById('map')){drawMap();return}
+  v.innerHTML={home:pageHome,detect:pageDetect,signals:pageSignals,sound:pageSound,map:pageMap,report:pageReport,settings:pageSettings}[page]();
+  v.scrollTop=st;
+  if(page==='sound') drawSpec();
+  if(page==='map'){mapObj=null;setTimeout(drawMap,0)}
+  if(keepFocus==='q'){const i=document.getElementById('q');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+}
+
+let fails=0;
+async function poll(){
+  try{S=await (await fetch('/api/state',{cache:'no-store'})).json();fails=0;render(false)}
+  catch(e){if(++fails>5) document.getElementById('view').innerHTML='<div class="empty">ขาดการเชื่อมต่อกับตัวโปรแกรม — เปิด SEEN.JEOC Desktop ใหม่</div>'}
+}
+renderNav(); poll(); setInterval(poll,1000);
+</script>
+</body>
+</html>
