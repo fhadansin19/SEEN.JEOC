@@ -1218,6 +1218,8 @@ private fun Badge(t: String, c: Color) {
 fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: () -> Unit) {
     val pal = LocalPal.current
     val items = listOf(
+        Triple("plugins", "ปลั๊กอิน (Grid Hub)", "GNSS ค่าดิบ · ท้องฟ้า 3 มิติ · ส่งออก ATAK"),
+        Triple("sky3d", "ท้องฟ้า 3 มิติ", "โดรน · อากาศยาน · เป้าที่มีพิกัด แบบหมุนได้"),
         Triple("translate", "แปลภาษา", "คุยต่อหน้า · กล่องลอย · วลี (ยังปรับปรุงอยู่)"),
         Triple("checklist", "ตรวจความเสี่ยงอุปกรณ์ของหน่วย", "กล้อง/เราเตอร์ของหน่วยต้องไม่เปิดสู่อินเทอร์เน็ต"),
         Triple("privacy", "ข้อมูลและความเป็นส่วนตัว", "ลบอัตโนมัติ · พื้นที่ใช้งาน · ส่งออก"),
@@ -1228,14 +1230,16 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("sdr", "อุปกรณ์เสริม (RTL‑SDR)", "433 / 868 / 915 MHz / ADS‑B"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val badges = mapOf("translate" to "ทดลอง", "checklist" to "ใหม่")
-    val icons = mapOf("translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("translate" to "ทดลอง", "checklist" to "ใหม่", "plugins" to "ใหม่", "sky3d" to "3D")
+    val icons = mapOf("plugins" to Ico.sdr, "sky3d" to Ico.radar, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
             Box(Modifier.weight(1f)) {
                 when (sub) {
                     "report" -> ReportV6(reportPick)
+                    "plugins" -> PluginsScreen(onOpen = onOpen)
+                    "sky3d" -> Sky3DScreen()
                     "checklist" -> ChecklistScreen()
                     "privacy" -> PrivacyTab()
                     "guard" -> GuardTab()

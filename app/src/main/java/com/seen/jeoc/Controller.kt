@@ -50,6 +50,7 @@ object Controller {
             try { it.start(s); scanners += it } catch (e: Throwable) { Hub.setStatus(it.name, "ผิดพลาด: ${e.message}") }
         }
         Air.start(s, a)
+        runCatching { com.seen.jeoc.plugin.PluginRegistry.startAll(a, s) }
         s.launch {
             while (isActive) {
                 Hub.tick()
@@ -67,6 +68,7 @@ object Controller {
         scanners.clear()
         audio = null
         Air.stop()
+        runCatching { com.seen.jeoc.plugin.PluginRegistry.stopAll() }
         scope?.cancel()
         scope = null
         Hub.running.value = false
