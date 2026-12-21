@@ -100,7 +100,7 @@ object Sweep {
         Hub.addEvent(Sev.INFO, "เริ่มตรวจหาดักฟัง/กล้อง", "")
     }
 
-    fun stop() { active.value = false }
+    fun stop() { active.value = false; runCatching { HuntAudio.stop() } }
 
     fun select(id: String) { selected.value = id; trail.value = emptyList() }
 

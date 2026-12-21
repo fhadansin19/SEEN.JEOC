@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -87,6 +88,7 @@ import com.seen.jeoc.Findings
 import com.seen.jeoc.GeoStore
 import com.seen.jeoc.Gt
 import com.seen.jeoc.Guard
+import com.seen.jeoc.HuntAudio
 import com.seen.jeoc.Hub
 import com.seen.jeoc.IncidentReport
 import com.seen.jeoc.Interference
@@ -852,7 +854,9 @@ fun SweepScreen() {
     val start by Sweep.startedAt.collectAsState()
     val sigs by Hub.signals.collectAsState()
     val running by Hub.running.collectAsState()
+    val huntOn by HuntAudio.on.collectAsState()
     var car by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { HuntAudio.stop() } }
     Column(Modifier.fillMaxSize().verticalScrollV6().padding(horizontal = 16.dp)) {
         Box(Modifier.padding(bottom = 8.dp)) { SegRow(listOf("ห้อง / พื้นที่", "ตรวจรถ"), if (car) 1 else 0, { car = it == 1 }, listOf("ดักฟัง · กล้อง", "ตัวติดตาม · GPS")) }
         Pane(Modifier.padding(top = 4.dp), pad = 16.dp) {
@@ -885,6 +889,9 @@ fun SweepScreen() {
                         }
                     }
                     Text("ยิ่งแท่งเต็ม ยิ่งเข้าใกล้ตัวส่งสัญญาณ · เดินช้าๆ แล้วสังเกตคำว่า “ใกล้ขึ้น”", fontSize = 11.sp, color = pal.muted, modifier = Modifier.padding(top = 10.dp))
+                    // V7.5: เสียงตามล่า — ยิ่งเข้าใกล้ยิ่งถี่/สูง (ไกเกอร์)
+                    Btn(if (huntOn) "🔊 ปิดเสียงตามล่า" else "🔈 เปิดเสียงตามล่า (ยิ่งใกล้ยิ่งถี่)", null, if (huntOn) 0 else 1, Modifier.fillMaxWidth().padding(top = 10.dp)) { HuntAudio.toggle() }
+                    if (huntOn) Text("ใช้หูฟังในพื้นที่ลับ (OPSEC) · เสียงคลิกถี่ขึ้น = เข้าใกล้ตัวอุปกรณ์", fontSize = 11.sp, color = pal.accent, modifier = Modifier.padding(top = 6.dp))
                 }
             } else {
                 Column {

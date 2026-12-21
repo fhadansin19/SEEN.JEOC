@@ -30,6 +30,13 @@ object Sdr {
     val spectrum = MutableStateFlow(FloatArray(0))
     val waterfall = MutableStateFlow<List<FloatArray>>(emptyList())
     val peak = MutableStateFlow<Pair<Long, Float>?>(null)
+    /** ความแรงที่ "กลางจอ" (จุดจูน) และพื้นสัญญาณ (median) — ใช้สแกนช่อง/ตรวจจับคลื่นอัตโนมัติ */
+    val centerDb = MutableStateFlow(-120f)
+    val floorDb = MutableStateFlow(-120f)
+
+    // ขอบเขตจูนของ RTL-SDR (R820T/R828D) ~ 24 MHz – 1.766 GHz
+    const val MIN_HZ = 24_000_000L
+    const val MAX_HZ = 1_766_000_000L
     val sweep = MutableStateFlow<Sweep?>(null)
     val gainDb = MutableStateFlow(-1) // -1 = อัตโนมัติ
 
@@ -61,7 +68,13 @@ object Sdr {
         }
     }
 
-    fun setFreq(hz: Long) { centerHz.value = hz; sweepReq = null; sweep.value = null; cmd(0x01, hz.toInt()) }
+    fun setFreq(hz: Long) {
+        val f = hz.coerceIn(MIN_HZ, MAX_HZ)
+        centerHz.value = f; sweepReq = null; sweep.value = null; cmd(0x01, f.toInt())
+    }
+
+    /** เลื่อนความถี่ทีละขั้น (ปุ่ม +/−) — คงอยู่ในขอบเขตจูน */
+    fun nudge(deltaHz: Long) = setFreq(centerHz.value + deltaHz)
 
     fun setGain(db: Int) {
         gainDb.value = db
@@ -181,6 +194,13 @@ object Sdr {
                 var pk = 1
                 for (k in 2 until N - 1) if (k != N / 2 && dB[k] > dB[pk]) pk = k
                 peak.value = (centerHz.value + (pk - N / 2).toLong() * RATE / N) to dB[pk]
+                // ความแรงที่กลางจอ (จุดจูน) = ค่าสูงสุดในแถบแคบรอบ ๆ ศูนย์กลาง (ใช้สแกนช่อง)
+                var cmax = -200f
+                for (k in (N / 2 - 10)..(N / 2 + 10)) if (k in 0 until N) cmax = max(cmax.toDouble(), dB[k].toDouble()).toFloat()
+                centerDb.value = cmax
+                // พื้นสัญญาณ ≈ ค่ามัธยฐานของทั้งหน้าจอ (เกณฑ์เทียบว่ามีคลื่นโผล่)
+                val sorted = dB.copyOf().also { it.sort() }
+                floorDb.value = sorted[sorted.size / 2]
                 java.util.Arrays.fill(acc, 0.0); accN = 0; lastPub = now
             }
         }
