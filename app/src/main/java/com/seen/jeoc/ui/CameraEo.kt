@@ -1,15 +1,17 @@
 package com.seen.jeoc.ui
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.os.Build
+import android.provider.MediaStore
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Environment
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,13 +32,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -73,7 +78,6 @@ import androidx.core.content.ContextCompat
 import com.seen.jeoc.GeoStore
 import com.seen.jeoc.Mgrs
 import kotlinx.coroutines.delay
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -133,7 +137,7 @@ fun CameraEoScreen() {
     var fxBmp by remember { mutableStateOf<ImageBitmap?>(null) }
     val fxRawRef = remember { AtomicReference<Bitmap?>(null) }
     val ironLut = remember { ironbowLut() }
-    val greenLut = remember { greenLut() }
+    val greenLutArr = remember { greenLut() }
     val analysisExec = remember { Executors.newSingleThreadExecutor() }
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
     var pvRef by remember { mutableStateOf<PreviewView?>(null) }
@@ -145,7 +149,7 @@ fun CameraEoScreen() {
             ia.setAnalyzer(analysisExec) { proxy ->
                 try {
                     val m = modeFlag.get()
-                    if (m != 0) yToColor(proxy, if (m == 1) ironLut else greenLut)?.let { b -> fxRawRef.set(b); fxBmp = b.asImageBitmap() }
+                    if (m != 0) yToColor(proxy, if (m == 1) ironLut else greenLutArr)?.let { b -> fxRawRef.set(b); fxBmp = b.asImageBitmap() }
                 } catch (_: Throwable) {} finally { proxy.close() }
             }
         }
@@ -254,80 +258,79 @@ fun CameraEoScreen() {
             drawCircle(GOLD, 2.dp.toPx(), center = Offset(cx, cy))
         }
 
-        // แผงเทเลเมทรี ซ้ายบน — ทิศ / มุมเงย / MGRS / พิกัด
-        Column(Modifier.align(Alignment.TopStart).padding(top = 58.dp, start = 12.dp, end = 12.dp)) {
-            Column(
-                Modifier.clip(RoundedCornerShape(14.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xE60C0F15), Color(0xCC0C0F15))))
-                    .border(1.dp, Color(0x55D4AF61), RoundedCornerShape(14.dp)).padding(horizontal = 13.dp, vertical = 10.dp),
+        // แถบเทเลเมทรีแนวนอน (บนสุด) — กะทัดรัด สบายตา
+        Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = 54.dp, start = 10.dp, end = 10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xD90C0F15)).border(1.dp, Color(0x55D4AF61), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("ทิศ %03d°  ·  %s".format(az.toInt(), dir8(az)), color = Color(0xFFF5E8C8), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("มุมเงย %+d°".format(el.toInt()), color = Color(0xFFBFC6D2), fontSize = 11.sp)
-                Spacer(Modifier.size(6.dp))
+                Text("ทิศ %03d°·%s".format(az.toInt(), dir8(az)), color = Color(0xFFF5E8C8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("  ·  มุมเงย %+d°".format(el.toInt()), color = Color(0xFFBFC6D2), fontSize = 12.sp)
                 val ll = me
                 if (ll != null) {
                     val mgrs = runCatching { Mgrs.of(ll.lat, ll.lon, 5) }.getOrNull()
-                    if (mgrs != null) Text("MGRS  $mgrs", color = GOLD, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    if (mgrs != null) Text("   ·   $mgrs", color = GOLD, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     val ns = if (ll.lat >= 0) "N" else "S"; val ew = if (ll.lon >= 0) "E" else "W"
-                    Text("%.5f°%s  %.5f°%s".format(kotlin.math.abs(ll.lat), ns, kotlin.math.abs(ll.lon), ew),
+                    Text("   ·   %.5f°%s %.5f°%s ±%.0fม.".format(kotlin.math.abs(ll.lat), ns, kotlin.math.abs(ll.lon), ew, ll.acc),
                         color = Color(0xFF9FE7BD), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                    Text("ความแม่น ±%.0f ม.".format(ll.acc), color = Color(0xFF7E8795), fontSize = 10.sp)
                 } else {
-                    Text("กำลังหาพิกัด GPS…", color = Color(0xFF7E8795), fontSize = 12.sp)
+                    Text("   ·   กำลังหาพิกัด GPS…", color = Color(0xFF7E8795), fontSize = 12.sp)
                 }
             }
             if (showPrivacy) {
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(6.dp))
                 Row(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x33D4AF61)).border(1.dp, Color(0x66D4AF61), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier.clip(RoundedCornerShape(9.dp)).background(Color(0x33D4AF61)).border(1.dp, Color(0x66D4AF61), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Ic(Ico.warn, GOLD, 14.dp); Spacer(Modifier.width(6.dp))
+                    Ic(Ico.warn, GOLD, 13.dp); Spacer(Modifier.width(6.dp))
                     Text("สังเกตอากาศยาน — ไม่ถ่ายบุคคล (ระเบียบหน่วย)", color = Color(0xFFE6D9B6), fontSize = 10.sp)
                 }
             }
         }
 
-        // สวิตช์โหมดกล้อง ขวาบน
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = 12.dp), horizontalAlignment = Alignment.End) {
-            Row(
-                Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xCC0C0F15)).border(1.dp, Color(0x55D4AF61), RoundedCornerShape(999.dp)).padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                listOf("ปกติ", "IR", "เขียว").forEachIndexed { i, name ->
-                    val on = camMode == i
-                    Text(
-                        name, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                        color = if (on) Color(0xFF0C0F15) else Color(0xFFCBD2DC),
-                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(if (on) GOLD else Color.Transparent)
-                            .clickable { camMode = i; modeFlag.set(i); if (i == 0) fxBmp = null }.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-        }
-
-        // ปุ่มถ่าย ล่างกลาง
+        // ปุ่มถ่าย + สวิตช์โหมด ล่างกลาง (ใกล้ชัตเตอร์)
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             status?.let {
                 Text(it, color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xCC0C0F15)).padding(horizontal = 10.dp, vertical = 5.dp))
                 Spacer(Modifier.size(10.dp))
             }
+            Row(
+                Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xD90C0F15)).border(1.dp, Color(0x55D4AF61), RoundedCornerShape(999.dp)).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf("ปกติ", "IR", "เขียว").forEachIndexed { i, name ->
+                    val on = camMode == i
+                    Text(
+                        name, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        color = if (on) Color(0xFF0C0F15) else Color(0xFFCBD2DC),
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(if (on) GOLD else Color.Transparent)
+                            .clickable { camMode = i; modeFlag.set(i); if (i == 0) fxBmp = null }.padding(horizontal = 16.dp, vertical = 7.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.size(12.dp))
             Box(
                 Modifier.size(72.dp).clip(CircleShape).background(Color(0x22FFFFFF)).border(3.dp, GOLD, CircleShape)
                     .clickable {
-                        val base = ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
-                        val folder = File(base, "sightings").apply { mkdirs() }
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                         val tag = when (camMode) { 1 -> "_IR"; 2 -> "_NV"; else -> "" }
-                        val file = File(folder, "EO_%s_az%03d_el%+03d%s.jpg".format(stamp, az.toInt(), el.toInt(), tag))
+                        val fname = "SEEN_EO_%s_az%03d_el%+03d%s.jpg".format(stamp, az.toInt(), el.toInt(), tag)
                         val fxB = fxRawRef.get()
                         if (camMode != 0 && fxB != null) {
-                            val ok = runCatching { java.io.FileOutputStream(file).use { fxB.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.isSuccess
-                            status = if (ok) "บันทึกภาพ · ทิศ %03d° · %s".format(az.toInt(), file.name) else "บันทึกไม่สำเร็จ"
+                            val ok = saveBitmapToGallery(ctx, fxB, fname)
+                            status = if (ok) "บันทึกลงอัลบั้มรูปแล้ว · ทิศ %03d°".format(az.toInt()) else "บันทึกไม่สำเร็จ"
                         } else {
-                            val opts = ImageCapture.OutputFileOptions.Builder(file).build()
+                            val values = ContentValues().apply {
+                                put(MediaStore.Images.Media.DISPLAY_NAME, fname)
+                                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SEEN.JEOC")
+                            }
+                            val opts = ImageCapture.OutputFileOptions.Builder(ctx.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values).build()
                             imageCapture.takePicture(opts, ContextCompat.getMainExecutor(ctx), object : ImageCapture.OnImageSavedCallback {
-                                override fun onImageSaved(r: ImageCapture.OutputFileResults) { status = "บันทึกภาพการพบเห็น · ทิศ %03d° · %s".format(az.toInt(), file.name) }
+                                override fun onImageSaved(r: ImageCapture.OutputFileResults) { status = "บันทึกลงอัลบั้มรูปแล้ว · ทิศ %03d°".format(az.toInt()) }
                                 override fun onError(e: ImageCaptureException) { status = "ถ่ายไม่สำเร็จ: ${e.message}" }
                             })
                         }
@@ -339,6 +342,26 @@ fun CameraEoScreen() {
         }
     }
 }
+
+/** บันทึกบิตแมป (ภาพ IR/เขียว) ลงอัลบั้มรูปของเครื่อง */
+private fun saveBitmapToGallery(ctx: Context, bmp: Bitmap, name: String): Boolean = runCatching {
+    val resolver = ctx.contentResolver
+    if (Build.VERSION.SDK_INT >= 29) {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SEEN.JEOC")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+        resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        values.clear(); values.put(MediaStore.Images.Media.IS_PENDING, 0); resolver.update(uri, values, null, null)
+        true
+    } else {
+        @Suppress("DEPRECATION")
+        MediaStore.Images.Media.insertImage(resolver, bmp, name, "SEEN.JEOC EO") != null
+    }
+}.getOrDefault(false)
 
 private fun dir8(a: Float): String {
     val names = listOf("เหนือ", "ตอน.อ.", "ตะวันออก", "ต.อ.ต.", "ใต้", "ต.ต.ต.", "ตะวันตก", "ตอน.ต.")

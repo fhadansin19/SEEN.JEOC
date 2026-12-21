@@ -6,7 +6,7 @@ import com.seen.jeoc.Kind
 object DroneDb {
     // ชื่อ SSID / ชื่อ BLE ที่มักเป็นโดรนหรือรีโมตที่ใช้ Wi-Fi
     private val dronePatterns = listOf(
-        "TELLO", "RMTT", "DJI", "MAVIC", "SPARK", "PHANTOM", "INSPIRE", "AVATA",
+        "TELLO", "RMTT", "DJI", "MAVIC", "PHANTOM", "INSPIRE", "AVATA",
         "PARROT", "BEBOP", "ANAFI", "DISCO", "SKYCONTROLLER", "SKYDIO", "AUTEL", "EVO_",
         "YUNEEC", "TYPHOON", "HUBSAN", "SYMA", "EACHINE", "SJRC", "POTENSIC", "SNAPTAIN",
         "HOLY STONE", "HOLYSTONE", "JJRC", "MJX", "WIFI_UAV", "WIFI-UAV", "WIFIUAV", "UAV",
@@ -20,6 +20,20 @@ object DroneDb {
         "DJI MIC" to "ไมค์ DJI Mic", "DJI-MIC" to "ไมค์ DJI Mic", "DJI SDR" to "ระบบส่งภาพ DJI SDR",
     )
     private val suspectPatterns = listOf("RC_", "RC-", "GIMBAL", "CAMERA-", "GOPRO", "HDZERO", "WALKSNAIL")
+
+    // อุปกรณ์มือถือ/ส่วนตัว — กันไม่ให้ชื่อรุ่นมือถือ (เช่น TECNO SPARK) ถูกจัดเป็นโดรนผิด
+    private val phonePatterns = listOf(
+        "TECNO", "INFINIX", "ITEL", "SAMSUNG", "GALAXY", "REDMI", "POCO", "OPPO", "VIVO",
+        "REALME", "HUAWEI", "HONOR", "IPHONE", "IPAD", "PIXEL", "NOKIA", "MOTOROLA",
+        "ONEPLUS", "MACBOOK", "AIRPODS", "AIRPOD", "GALAXY BUDS", "MI BAND", "MIBAND",
+        "WIKO", "LAVA", "CAMON", "SPARK 30", "SPARK 20", "SPARK 10", "SPARK GO", "SPARK PLUS",
+    )
+
+    /** ชื่อนี้เข้าข่ายมือถือ/อุปกรณ์ส่วนตัว (ไม่ใช่โดรน) หรือไม่ */
+    fun isPhone(name: String?): Boolean {
+        val up = name?.uppercase().orEmpty()
+        return phonePatterns.any { up.contains(it) }
+    }
 
     // OUI (3 ไบต์แรกของ MAC) ของผู้ผลิตโดรน
     private val droneOui = mapOf(
@@ -40,6 +54,8 @@ object DroneDb {
         // Remote ID ผ่าน Wi-Fi: DJI และโดรนมาตรฐานออกอากาศเป็นเครือข่ายชื่อ "RID-<ซีเรียล 20 หลัก>"
         if (up.startsWith("RID-") || up.startsWith("RID_")) return Kind.DRONE to "Remote ID (Wi-Fi): ชื่อ $name"
         ouiVendor(mac)?.let { return Kind.DRONE to "OUI: $it" }
+        // มือถือ/อุปกรณ์ส่วนตัว — จัดเป็นปกติ กันการจำแนกเป็นโดรนผิด (เช่น "TECNO SPARK 30C")
+        phonePatterns.firstOrNull { up.contains(it) }?.let { return Kind.NORMAL to "อุปกรณ์มือถือ/ส่วนตัว (ไม่ใช่โดรน): $it" }
         dronePatterns.firstOrNull { up.contains(it) }?.let { return Kind.DRONE to "ชื่อตรง: $it" }
         suspectPatterns.firstOrNull { up.contains(it) }?.let { return Kind.SUSPECT to "ชื่อคล้าย: $it" }
         return Kind.NORMAL to null
