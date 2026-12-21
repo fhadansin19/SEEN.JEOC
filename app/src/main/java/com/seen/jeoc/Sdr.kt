@@ -47,6 +47,7 @@ object Sdr {
     }
 
     fun disconnect() {
+        runCatching { SdrAudio.stop() }
         runCatching { sock?.close() }
         sock = null
         connected.value = false
@@ -123,6 +124,7 @@ object Sdr {
             frame++
             val req = sweepReq
             val sweeping = req != null
+            if (!sweeping) SdrAudio.feed(raw, N) // V7.1: ป้อน IQ ให้เครื่องยนต์เสียง (ทุกบล็อกเพื่อเสียงต่อเนื่อง)
             if (sweeping && sweepIdx < 0) {
                 sweepIdx = 0; settle = 25; swN = 0
                 out?.let { cmd(0x01, (req!!.first + STEP / 2).toInt()) }

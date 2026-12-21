@@ -67,6 +67,7 @@ import com.seen.jeoc.LANGS
 import com.seen.jeoc.Prefs
 import com.seen.jeoc.Recorder
 import com.seen.jeoc.Sdr
+import com.seen.jeoc.SdrAudio
 import com.seen.jeoc.SdrWatch
 import com.seen.jeoc.scan.Acoustic
 import com.seen.jeoc.Sev
@@ -591,6 +592,8 @@ fun SdrTab() {
     val peak by Sdr.peak.collectAsState()
     val sweep by Sdr.sweep.collectAsState()
     val gain by Sdr.gainDb.collectAsState()
+    val amode by SdrAudio.mode.collectAsState()
+    val avol by SdrAudio.vol.collectAsState()
     var host by rememberSaveable { mutableStateOf(Prefs.sdrHost) }
     var port by rememberSaveable { mutableStateOf(Prefs.sdrPort.toString()) }
     var mhz by rememberSaveable { mutableStateOf("433.92") }
@@ -677,6 +680,27 @@ fun SdrTab() {
             LinearSpectrum(spec, center - Sdr.RATE / 2, center + Sdr.RATE / 2, -90f, -10f, peak?.first)
             Spacer(Modifier.height(6.dp))
             Waterfall(wf, -80f, -20f, 180.dp)
+        }
+
+        // V7.1: เสียงจากคลื่น SDR (รับอย่างเดียว — แปลงสัญญาณที่รับเข้ามาเป็นเสียง ไม่ส่งคลื่น)
+        if (connected && sweep == null) {
+            Section("เสียงจากคลื่น (ใหม่ V7.1)", "แปลงสัญญาณที่จุดจูนเป็นเสียง · รับอย่างเดียว ไม่ส่งคลื่น")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("ปิดเสียง", amode == SdrAudio.Mode.OFF) { SdrAudio.setMode(SdrAudio.Mode.OFF) }
+                Chip("ไกเกอร์ · หาทิศ", amode == SdrAudio.Mode.GEIGER) { SdrAudio.setMode(SdrAudio.Mode.GEIGER) }
+                Chip("NFM", amode == SdrAudio.Mode.NFM) { SdrAudio.setMode(SdrAudio.Mode.NFM) }
+                Chip("FM", amode == SdrAudio.Mode.FM) { SdrAudio.setMode(SdrAudio.Mode.FM) }
+                Chip("AM", amode == SdrAudio.Mode.AM) { SdrAudio.setMode(SdrAudio.Mode.AM) }
+            }
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Body("ความดัง:", color = pal.dim, size = 12)
+                Chip("เบา", avol <= 0.4f) { SdrAudio.vol.value = 0.35f }
+                Chip("กลาง", avol > 0.4f && avol <= 0.8f) { SdrAudio.vol.value = 0.65f }
+                Chip("ดัง", avol > 0.8f) { SdrAudio.vol.value = 1.0f }
+            }
+            if (amode == SdrAudio.Mode.GEIGER)
+                Body("หมุนเสาให้เสียงเบาที่สุด = เล็งจุดบอดเข้าหาเป้า (เสียงยิ่งสูง สัญญาณยิ่งแรง)", color = pal.accent, size = 12)
+            Body("แนะนำใช้หูฟังในสนาม (OPSEC) · ลิงก์โดรนดิจิทัล เช่น ELRS/OcuSync จะได้ยินเป็นเสียงซ่า ไม่ใช่คำพูด · ฟังการสื่อสารผู้อื่นภายใต้ภารกิจที่ได้รับอนุมัติเท่านั้น", color = pal.muted, size = 11)
         }
 
         Section("กวาดย่านกว้าง", "ไล่จูนทีละ 0.8 MHz เพื่อหาว่ามีสัญญาณที่ไหนบ้าง")
