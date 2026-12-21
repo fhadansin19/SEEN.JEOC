@@ -1,0 +1,216 @@
+package com.seen.jeoc.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val GREEN = Color(0xFF7FE0A3)
+
+/* ============================================================ แนวทางตอบโต้ (ตั้งรับ · ช่วยตัดสินใจ) */
+
+/**
+ * V7: หน้าช่วยตัดสินใจตอบโต้ — รับสัญญาณอย่างเดียว แอป "แนะนำ + บันทึก" เท่านั้น
+ * ไม่กดกวน ไม่ตัดสัญญาณ · การดำเนินการจริงเป็นของชุด C-UAS ใต้คำสั่งผู้บังคับบัญชา
+ */
+@Composable
+fun ResponseGuideScreen() {
+    val pal = LocalPal.current
+    val checks = remember { mutableStateListOf(false, false, false, false, false) }
+    val checkLabels = listOf(
+        "ยืนยันตัวเป้า (positive ID)",
+        "มีอำนาจอนุมัติ / กฎการปะทะ",
+        "ประเมินผลข้างเคียงฝ่ายเรา (วิทยุ/GPS/การบิน)",
+        "ประสานห้วงอากาศ",
+        "บันทึกหลักฐานครบ (เวลา/พิกัด/ชนิดสัญญาณ)",
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+
+        // แถบย้ำขอบเขต
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.gold.copy(alpha = 0.10f))
+                .border(1.dp, pal.gold.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Ic(Ico.warn, pal.gold, 20.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "แอปแนะนำเท่านั้น ไม่กดกวนเอง · การกวน/ตัดสัญญาณจริงเป็นของชุด C-UAS ที่ได้รับอนุมัติ ภายใต้คำสั่งผู้บังคับบัญชาและกฎการปะทะ",
+                fontSize = 11.5.sp, lineHeight = 16.sp, color = pal.text,
+            )
+        }
+
+        Text("โดรนที่พบมักพึ่งพา", fontSize = 12.sp, color = pal.dim, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            GChip("ลิงก์ 2.4/5.8 GHz"); GChip("GNSS"); GChip("Remote ID")
+        }
+
+        Text("แนวทางตามหลักนิยม (ระดับประเภท)", fontSize = 12.sp, color = pal.dim, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+        ResponseCard("SOFT KILL", pal.gold, "ปฏิเสธลิงก์บังคับ", "กระทบ Wi‑Fi/วิทยุ/กล้องฝ่ายเราในรัศมี · โดรนบางแบบตั้งบินกลับอัตโนมัติ")
+        ResponseCard("SOFT KILL", pal.gold, "ปฏิเสธ GNSS", "กระทบ GPS/นำทาง/เวลาฝ่ายเรา · กระทบการบินพลเรือนในพื้นที่")
+        ResponseCard("ไม่ตอบโต้", GREEN, "เฝ้า / รายงาน / อพยพ", "เมื่อยังไม่ยืนยันเป้า หรืออยู่ในชุมชน — เลี่ยงกวนโดนพลเรือน/ฝ่ายเรา")
+
+        Pane(Modifier.padding(top = 10.dp), bg = pal.card, pad = 14.dp) {
+            Column {
+                Text("ก่อนเสนอ — ตรวจ 5 ข้อ", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.gold)
+                Spacer(Modifier.height(6.dp))
+                checkLabels.forEachIndexed { i, lbl ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 42.dp).clickable { checks[i] = !checks[i] },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                                .background(if (checks[i]) GREEN else Color.Transparent)
+                                .border(1.5.dp, if (checks[i]) GREEN else pal.border, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { if (checks[i]) Ic(Ico.check, pal.bg, 16.dp) }
+                        Spacer(Modifier.width(11.dp))
+                        Text(lbl, fontSize = 12.5.sp, color = pal.text, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        Text(
+            "ผลลัพธ์นี้เป็นข้อเสนอต่อผู้บังคับบัญชา / ชุด C-UAS — ไม่ใช่การสั่งการ · ก่อนตอบโต้ต้องยืนยันเป้าและได้รับอนุมัติ",
+            fontSize = 11.sp, color = pal.muted, lineHeight = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 20.dp),
+        )
+    }
+}
+
+@Composable
+private fun ResponseCard(tag: String, tagColor: Color, title: String, sideEffect: String) {
+    val pal = LocalPal.current
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(pal.card)
+            .border(1.dp, pal.border, RoundedCornerShape(14.dp)),
+    ) {
+        Box(Modifier.width(3.dp).heightIn(min = 64.dp).background(tagColor))
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tag, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = pal.bg,
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(tagColor).padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+            }
+            Spacer(Modifier.height(5.dp))
+            Row {
+                Text("ผลข้างเคียง: ", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = pal.warn)
+                Text(sideEffect, fontSize = 11.sp, color = pal.dim, lineHeight = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GChip(text: String) {
+    val pal = LocalPal.current
+    Text(
+        text, fontSize = 11.sp, color = pal.accent,
+        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(pal.accent.copy(alpha = 0.12f))
+            .border(1.dp, pal.accent.copy(alpha = 0.35f), RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+/* ============================================================ คู่มือเสาอากาศ (RTL‑SDR) */
+
+/** V7: ตารางปรับความยาวเสาไดโพลตามย่าน + เคล็ดหาทิศ + ข้อควรระวัง */
+@Composable
+fun AntennaGuideScreen() {
+    val pal = LocalPal.current
+    val rows = listOf(
+        "433 MHz · รีโมต/ELRS" to "16–17 ซม.",
+        "868 / 915 MHz" to "8–9 ซม.",
+        "FM 88–108" to "70–75 ซม.",
+        "ADS‑B 1090 (ถ้าลอง)" to "6.5 ซม.",
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.card).border(1.dp, pal.border, RoundedCornerShape(14.dp)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconTile(Ico.waves, pal.accent.copy(alpha = 0.12f), pal.accent, 42.dp, 22.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("เสาไดโพลยืดได้ (รูปตัว V)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                Text("ตั้งสองขาเท่ากัน ≈ ¼ ความยาวคลื่นของย่าน", fontSize = 11.sp, color = pal.dim)
+            }
+        }
+
+        Pane(Modifier.padding(top = 12.dp), bg = pal.card, pad = 0.dp) {
+            Column {
+                Row(Modifier.fillMaxWidth().background(pal.panel).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    Text("ย่าน", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = pal.dim, modifier = Modifier.weight(1.4f))
+                    Text("ความยาวต่อขา", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = pal.dim, modifier = Modifier.weight(1f))
+                }
+                rows.forEach { (band, len) ->
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(pal.border))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(band, fontSize = 13.sp, color = pal.text, modifier = Modifier.weight(1.4f))
+                        Text(len, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.gold, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(pal.card).border(1.dp, pal.border, RoundedCornerShape(14.dp)).padding(12.dp),
+        ) {
+            Ic(Ico.target, pal.accent, 18.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "กาง V ~90–120° = รับรอบทิศ · ไดโพลมี “จุดบอด” ด้านข้าง — หมุนเสาให้สัญญาณเบาที่สุดเพื่อชี้ทิศคลื่น (ใช้คู่กับเสียงตามแรงสัญญาณ)",
+                fontSize = 12.sp, color = pal.text, lineHeight = 17.sp,
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(pal.gold.copy(alpha = 0.10f))
+                .border(1.dp, pal.gold.copy(alpha = 0.40f), RoundedCornerShape(14.dp)).padding(12.dp),
+        ) {
+            Ic(Ico.warn, pal.gold, 18.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "ปิด Bias‑T ไว้ (ใช้เฉพาะตอนต่อ LNA มีไฟเลี้ยง) · เกน 40 dB กำลังดี ถ้าสัญญาณล้น/เพี้ยนให้ลดลง 20–30 dB",
+                fontSize = 12.sp, color = pal.text, lineHeight = 17.sp,
+            )
+        }
+
+        Text(
+            "2.4 / 5.8 GHz (OcuSync, วิดีโอ FPV) เกินพิกัดตัวรับ R828D → ย่านนี้ยังใช้ Wi‑Fi ของมือถือ",
+            fontSize = 11.5.sp, color = pal.muted, lineHeight = 16.sp, modifier = Modifier.padding(top = 10.dp, bottom = 20.dp),
+        )
+    }
+}

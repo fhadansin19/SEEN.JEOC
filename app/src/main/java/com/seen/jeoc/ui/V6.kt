@@ -1218,6 +1218,7 @@ private fun Badge(t: String, c: Color) {
 fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: () -> Unit) {
     val pal = LocalPal.current
     val items = listOf(
+        Triple("response", "แนวทางตอบโต้ (ตั้งรับ)", "เจอโดรน → ช่วยตัดสินใจ · รับอย่างเดียว ไม่กดกวน"),
         Triple("translate", "แปลภาษา", "คุยต่อหน้า · กล่องลอย · วลี (ยังปรับปรุงอยู่)"),
         Triple("checklist", "ตรวจความเสี่ยงอุปกรณ์ของหน่วย", "กล้อง/เราเตอร์ของหน่วยต้องไม่เปิดสู่อินเทอร์เน็ต"),
         Triple("privacy", "ข้อมูลและความเป็นส่วนตัว", "ลบอัตโนมัติ · พื้นที่ใช้งาน · ส่งออก"),
@@ -1226,16 +1227,19 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("voice", "บันทึกเสียง / ฟังและแปลต่อเนื่อง", "ไฟล์ WAV · ถอดเสียงพร้อมแปล"),
         Triple("ai", "ผู้ช่วย AI", "ถาม‑ตอบจากข้อมูลที่สแกนได้"),
         Triple("sdr", "อุปกรณ์เสริม (RTL‑SDR)", "433 / 868 / 915 MHz / ADS‑B"),
+        Triple("antenna", "คู่มือเสาอากาศ", "ปรับความยาวตามย่าน · เคล็ดหาทิศ"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val badges = mapOf("translate" to "ทดลอง", "checklist" to "ใหม่")
-    val icons = mapOf("translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("response" to "ใหม่", "antenna" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
+    val icons = mapOf("response" to Ico.target, "antenna" to Ico.waves, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
             Box(Modifier.weight(1f)) {
                 when (sub) {
                     "report" -> ReportV6(reportPick)
+                    "response" -> ResponseGuideScreen()
+                    "antenna" -> AntennaGuideScreen()
                     "checklist" -> ChecklistScreen()
                     "privacy" -> PrivacyTab()
                     "guard" -> GuardTab()
