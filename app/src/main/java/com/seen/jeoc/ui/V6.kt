@@ -249,7 +249,7 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
     var reportPick by rememberSaveable { mutableStateOf<String?>(null) }
 
     // V6.3: แท็บ 3 = รายงาน · แปลภาษาย้ายไป เพิ่มเติม → เครื่องมือ
-    fun openReport(pick: String?) { reportPick = pick; findingId = null; targetId = null; tab = 3 }
+    fun openReport(pick: String?) { reportPick = pick; findingId = null; targetId = null; talk = ""; more = "report"; tab = 5 }
 
     BackHandler(enabled = targetId != null || findingId != null || more.isNotEmpty() || talk.isNotEmpty() || tab != 0) {
         when {
@@ -282,7 +282,7 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                     tab == 0 -> HomeV6(onFinding = { findingId = it }, onReport = { openReport(null) })
                     tab == 1 -> Box(Modifier.fillMaxSize()) { MapTab(); CompassWarn(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) }
                     tab == 2 -> DetectV6(detectSub, { detectSub = it }, onFinding = { findingId = it })
-                    tab == 3 -> ReportV6(reportPick)
+                    tab == 3 -> CameraEoScreen()
                     tab == 4 -> SdrTab()
                     tab == 5 && more == "translate" -> when (talk) {
                         "phrases" -> Column { BackBar("วลีสำเร็จรูป") { talk = "" }; PhrasesV6() }
@@ -369,7 +369,7 @@ private fun MissionStrip() {
 @Composable
 private fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
     val pal = LocalPal.current
-    val items = listOf(Ico.home to "ภาพรวม", Ico.map to "แผนที่", Ico.detect to "ตรวจจับ", Ico.doc to "รายงาน", Ico.sdr to "SDR", Ico.more to "เพิ่มเติม")
+    val items = listOf(Ico.home to "ภาพรวม", Ico.map to "แผนที่", Ico.detect to "ตรวจจับ", Ico.cam to "กล้อง", Ico.sdr to "SDR", Ico.more to "เพิ่มเติม")
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(pal.border))
         Row(Modifier.fillMaxWidth().background(if (pal.dark) Color(0xFF08090D) else pal.panel).padding(horizontal = 6.dp, vertical = 6.dp)) {
@@ -773,7 +773,7 @@ fun DetectV6(sub: Int, onSub: (Int) -> Unit, onFinding: (String) -> Unit) {
             Modifier.fillMaxWidth().horizontalScrollV6().padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf("สิ่งที่ตรวจพบ", "ดักฟัง/กล้อง", "เสียง", "สเปกตรัม", "สัญญาณ", "โดรน", "GNSS", "กราฟย่าน").forEachIndexed { i, s -> Chip(s, sub == i) { onSub(i) } }
+            listOf("สิ่งที่ตรวจพบ", "ดักฟัง/กล้อง", "เสียง", "สเปกตรัม", "สัญญาณ", "โดรน", "GNSS", "กราฟย่าน", "สเปกตรัม SDR").forEachIndexed { i, s -> Chip(s, sub == i) { onSub(i) } }
         }
         Box(Modifier.weight(1f)) {
             when (sub) {
@@ -784,6 +784,7 @@ fun DetectV6(sub: Int, onSub: (Int) -> Unit, onFinding: (String) -> Unit) {
                 4 -> SignalsTab()
                 5 -> DroneTab()
                 6 -> Column { GnssStatusCard(); InterferenceCard(); GnssTab() }
+                8 -> SdrSpectrumTab()
                 else -> OverviewTab()
             }
         }
@@ -1219,6 +1220,7 @@ private fun Badge(t: String, c: Color) {
 fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: () -> Unit) {
     val pal = LocalPal.current
     val items = listOf(
+        Triple("report", "รายงาน", "ด่วน · สรุปภารกิจ A4 · เหตุการณ์"),
         Triple("response", "แนวทางตอบโต้ (ตั้งรับ)", "เจอโดรน → ช่วยตัดสินใจ · รับอย่างเดียว ไม่กดกวน"),
         Triple("translate", "แปลภาษา", "คุยต่อหน้า · กล่องลอย · วลี (ยังปรับปรุงอยู่)"),
         Triple("checklist", "ตรวจความเสี่ยงอุปกรณ์ของหน่วย", "กล้อง/เราเตอร์ของหน่วยต้องไม่เปิดสู่อินเทอร์เน็ต"),

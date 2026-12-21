@@ -580,6 +580,54 @@ private val SWEEPS = listOf(
     Triple(1_150_000_000L, 1_610_000_000L, "กวาด GNSS 1.15-1.61G"),
 )
 
+/** V7.3: แผงสเปกตรัม SDR ในหน้าตรวจจับ — สแกนคลื่นจริงจากอุปกรณ์เสริมได้เลยในแท็บตรวจจับ */
+@Composable
+fun SdrSpectrumTab() {
+    val pal = LocalPal.current
+    val ctx = LocalContext.current
+    val connected by Sdr.connected.collectAsState()
+    val center by Sdr.centerHz.collectAsState()
+    val spec by Sdr.spectrum.collectAsState()
+    val wf by Sdr.waterfall.collectAsState()
+    val peak by Sdr.peak.collectAsState()
+    val sweep by Sdr.sweep.collectAsState()
+    val watching by SdrWatch.active.collectAsState()
+    val watchStatus by SdrWatch.status.collectAsState()
+    val watchHits by SdrWatch.hits.collectAsState()
+    Scroll {
+        if (!connected) {
+            Card(null) {
+                Body("○ ยังไม่ได้เชื่อมต่อ RTL‑SDR", bold = true, color = pal.dim)
+                Body("ไปที่แท็บ \"SDR\" ด้านล่างเพื่อเชื่อมต่ออุปกรณ์ แล้วสเปกตรัมจะมาแสดงที่นี่", color = pal.dim, size = 12)
+            }
+            return@Scroll
+        }
+        Section("สแกนคลื่นด้วย SDR", "แตะย่านเพื่อจูน แล้วดูสเปกตรัม/น้ำตก")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SDR_PRESETS.forEach { (hz, n) -> Chip(n, sweep == null && center == hz) { Sdr.setFreq(hz); SdrAudio.suggestFor(hz) } }
+        }
+        if (sweep == null) {
+            Section("สเปกตรัม %.3f MHz".format(center / 1e6), peak?.let { "จุดสูงสุด %.4f MHz • %.0f dB".format(it.first / 1e6, it.second) })
+            LinearSpectrum(spec, center - Sdr.RATE / 2, center + Sdr.RATE / 2, -90f, -10f, peak?.first)
+            Spacer(Modifier.height(6.dp))
+            Waterfall(wf, -80f, -20f, 180.dp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Section("เฝ้าย่านโดรนอัตโนมัติ", "กวาด 433/868/915 MHz วนหาลิงก์ควบคุม")
+            Spacer(Modifier.weight(1f))
+            Chip(if (watching) "■ หยุดเฝ้า" else "▶ เริ่มเฝ้า", watching) { SdrWatch.toggle(ctx) }
+        }
+        if (watchStatus.isNotBlank()) Body(watchStatus, color = pal.accent, size = 12)
+        watchHits.sortedByDescending { it.level }.forEach { h ->
+            Card(if (h.droneLikely) pal.danger.copy(alpha = 0.12f) else null) {
+                Body((if (h.droneLikely) "⚠ " else "• ") + "%.3f MHz".format(h.freqHz / 1e6) + " — " + h.band,
+                    bold = true, color = if (h.droneLikely) pal.danger else pal.text, size = 13)
+                Body(h.type + " • %.0f dB".format(h.level), color = pal.dim, size = 12)
+            }
+        }
+    }
+}
+
 @Composable
 fun SdrTab() {
     val pal = LocalPal.current
