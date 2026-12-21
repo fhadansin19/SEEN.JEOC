@@ -26,6 +26,7 @@ object SdrAudio {
 
     val mode = MutableStateFlow(Mode.OFF)
     val vol = MutableStateFlow(0.7f) // 0..1
+    val squelch = MutableStateFlow(true) // ปิดเสียงอัตโนมัติเมื่อไม่มีคลื่น
     val playing = MutableStateFlow(false)
 
     private const val SR = 32_000
@@ -44,8 +45,22 @@ object SdrAudio {
     private var accN = 0
     private val outBuf = ShortArray(256)
     private var outN = 0
+    private var noiseFloor = 1e9f           // ตัวตามพื้นสัญญาณ (สำหรับสควелช)
+    private val tmpOut = FloatArray(128)    // บัฟเฟอร์เสียงต่อบล็อก
 
     private fun isDemod(m: Mode) = m == Mode.NFM || m == Mode.FM || m == Mode.AM
+
+    /** เลือกโหมดเสียงให้เหมาะกับย่าน (แก้ปัญหาเลือก AM บน FM) — ทำงานเฉพาะตอนเปิดดีมอดอยู่ */
+    fun suggestFor(hz: Long) {
+        val m = mode.value
+        if (!isDemod(m)) return
+        val want = when (hz) {
+            in 87_500_000L..108_500_000L -> Mode.FM   // วิทยุ FM
+            in 118_000_000L..137_000_000L -> Mode.AM  // วิทยุการบิน (AM)
+            else -> Mode.NFM
+        }
+        if (want != m) setMode(want)
+    }
 
     fun setMode(m: Mode) {
         synchronized(lock) {
@@ -54,7 +69,7 @@ object SdrAudio {
             mode.value = m
             if (m == Mode.OFF) return
             if (!startTrack()) { mode.value = Mode.OFF; return }
-            prevI = 0f; prevQ = 0f; dc = 0f; env = 1e-3f; accSum = 0f; accN = 0; outN = 0
+            prevI = 0f; prevQ = 0f; dc = 0f; env = 1e-3f; accSum = 0f; accN = 0; outN = 0; noiseFloor = 1e9f
             if (m == Mode.GEIGER) startTone()
         }
     }
@@ -103,10 +118,13 @@ object SdrAudio {
         val m = mode.value
         if (!isDemod(m)) return
         val v = vol.value
+        var outC = 0
+        var pw = 0f // กำลังเฉลี่ยของบล็อก (สำหรับสควелช)
         for (i in 0 until n) {
             val iq2 = 2 * i
             val iv = (raw[iq2].toInt() and 0xFF) - 127.4f
             val qv = (raw[iq2 + 1].toInt() and 0xFF) - 127.4f
+            pw += iv * iv + qv * qv
             val s: Float = if (m == Mode.AM) {
                 val e = sqrt(iv * iv + qv * qv)
                 dc += 0.0004f * (e - dc)
@@ -120,18 +138,24 @@ object SdrAudio {
             }
             accSum += s; accN++
             if (accN >= DECIM) {
-                var av = accSum / accN
+                val av = accSum / accN
                 accSum = 0f; accN = 0
-                // AGC: ปรับความดังให้สม่ำเสมอ
                 val a = abs(av)
                 env = if (a > env) a else env * 0.9997f + 1e-5f
-                var o = av / (env + 1e-4f) * 8500f * v
-                if (o > 30000f) o = 30000f else if (o < -30000f) o = -30000f
-                outBuf[outN++] = o.toInt().toShort()
-                if (outN >= outBuf.size) {
-                    runCatching { t.write(outBuf, 0, outN) }
-                    outN = 0
-                }
+                if (outC < tmpOut.size) tmpOut[outC++] = av / (env + 1e-4f) * 8500f * v
+            }
+        }
+        // สควелช: พื้นสัญญาณปรับตามค่าต่ำสุด แล้วเปิดเสียงเมื่อกำลังเกินพื้น ~2.2 เท่า
+        val meanPw = pw / n
+        noiseFloor = if (meanPw < noiseFloor) meanPw else noiseFloor * 1.0004f
+        val gated = squelch.value && meanPw < noiseFloor * 2.2f
+        for (j in 0 until outC) {
+            var o = if (gated) 0f else tmpOut[j]
+            if (o > 30000f) o = 30000f else if (o < -30000f) o = -30000f
+            outBuf[outN++] = o.toInt().toShort()
+            if (outN >= outBuf.size) {
+                runCatching { t.write(outBuf, 0, outN) }
+                outN = 0
             }
         }
     }

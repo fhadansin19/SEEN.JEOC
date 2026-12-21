@@ -594,6 +594,7 @@ fun SdrTab() {
     val gain by Sdr.gainDb.collectAsState()
     val amode by SdrAudio.mode.collectAsState()
     val avol by SdrAudio.vol.collectAsState()
+    val asq by SdrAudio.squelch.collectAsState()
     var host by rememberSaveable { mutableStateOf(Prefs.sdrHost) }
     var port by rememberSaveable { mutableStateOf(Prefs.sdrPort.toString()) }
     var mhz by rememberSaveable { mutableStateOf("433.92") }
@@ -662,13 +663,13 @@ fun SdrTab() {
 
         Section("ความถี่", "แตะเพื่อจูน • แต่ละหน้าจอกว้าง ${Sdr.RATE / 1000} kHz")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SDR_PRESETS.forEach { (hz, n) -> Chip(n, sweep == null && center == hz) { Sdr.setFreq(hz); mhz = "%.3f".format(hz / 1e6) } }
+            SDR_PRESETS.forEach { (hz, n) -> Chip(n, sweep == null && center == hz) { Sdr.setFreq(hz); mhz = "%.3f".format(hz / 1e6); SdrAudio.suggestFor(hz) } }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             OutlinedTextField(mhz, { mhz = it }, Modifier.weight(1f), label = { Text("MHz") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             Spacer(Modifier.width(6.dp))
-            Button(onClick = { mhz.toDoubleOrNull()?.let { Sdr.setFreq((it * 1e6).toLong()) } }) { Text("จูน") }
+            Button(onClick = { mhz.toDoubleOrNull()?.let { val hz = (it * 1e6).toLong(); Sdr.setFreq(hz); SdrAudio.suggestFor(hz) } }) { Text("จูน") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Body("เกน:", color = pal.dim, size = 12)
@@ -692,11 +693,13 @@ fun SdrTab() {
                 Chip("FM", amode == SdrAudio.Mode.FM) { SdrAudio.setMode(SdrAudio.Mode.FM) }
                 Chip("AM", amode == SdrAudio.Mode.AM) { SdrAudio.setMode(SdrAudio.Mode.AM) }
             }
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Body("ความดัง:", color = pal.dim, size = 12)
                 Chip("เบา", avol <= 0.4f) { SdrAudio.vol.value = 0.35f }
                 Chip("กลาง", avol > 0.4f && avol <= 0.8f) { SdrAudio.vol.value = 0.65f }
                 Chip("ดัง", avol > 0.8f) { SdrAudio.vol.value = 1.0f }
+                Spacer(Modifier.width(4.dp))
+                Chip(if (asq) "สควелช ✓" else "สควелช", asq) { SdrAudio.squelch.value = !asq }
             }
             if (amode == SdrAudio.Mode.GEIGER)
                 Body("หมุนเสาให้เสียงเบาที่สุด = เล็งจุดบอดเข้าหาเป้า (เสียงยิ่งสูง สัญญาณยิ่งแรง)", color = pal.accent, size = 12)

@@ -12,8 +12,8 @@ android {
         applicationId = "com.seen.jeoc"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "7.1"
+        versionCode = 22
+        versionName = "7.2"
         // ชื่อแอป (ใต้ไอคอน) เปลี่ยนตามเวอร์ชันอัตโนมัติทุกครั้งที่อัปเดต
         resValue("string", "app_name", "SEEN.JEOC V$versionName")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -48,4 +48,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+    // V7.2: กล้องสังเกตการณ์ (EO)
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
 }

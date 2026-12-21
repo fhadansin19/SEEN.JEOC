@@ -255,8 +255,8 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
         when {
             targetId != null -> targetId = null
             findingId != null -> findingId = null
-            tab == 4 && talk.isNotEmpty() -> talk = ""
-            tab == 4 && more.isNotEmpty() -> more = ""
+            tab == 5 && talk.isNotEmpty() -> talk = ""
+            tab == 5 && more.isNotEmpty() -> more = ""
             else -> tab = 0
         }
     }
@@ -283,7 +283,8 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                     tab == 1 -> Box(Modifier.fillMaxSize()) { MapTab(); CompassWarn(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) }
                     tab == 2 -> DetectV6(detectSub, { detectSub = it }, onFinding = { findingId = it })
                     tab == 3 -> ReportV6(reportPick)
-                    tab == 4 && more == "translate" -> when (talk) {
+                    tab == 4 -> SdrTab()
+                    tab == 5 && more == "translate" -> when (talk) {
                         "phrases" -> Column { BackBar("วลีสำเร็จรูป") { talk = "" }; PhrasesV6() }
                         "split" -> Column { BackBar("แบ่งจอหันหน้าคุย") { talk = "" }; Box(Modifier.weight(1f)) { ConversationScreen(onPhrases = { talk = "phrases" }) } }
                         else -> Column {
@@ -296,7 +297,7 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
             }
             BottomNav(if (findingId != null || targetId != null) -1 else tab) { i ->
                 findingId = null; targetId = null
-                if (i == tab && i == 4) { more = ""; talk = "" }
+                if (i == tab && i == 5) { more = ""; talk = "" }
                 tab = i
             }
         }
@@ -368,7 +369,7 @@ private fun MissionStrip() {
 @Composable
 private fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
     val pal = LocalPal.current
-    val items = listOf(Ico.home to "ภาพรวม", Ico.map to "แผนที่", Ico.detect to "ตรวจจับ", Ico.doc to "รายงาน", Ico.more to "เพิ่มเติม")
+    val items = listOf(Ico.home to "ภาพรวม", Ico.map to "แผนที่", Ico.detect to "ตรวจจับ", Ico.doc to "รายงาน", Ico.sdr to "SDR", Ico.more to "เพิ่มเติม")
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(pal.border))
         Row(Modifier.fillMaxWidth().background(if (pal.dark) Color(0xFF08090D) else pal.panel).padding(horizontal = 6.dp, vertical = 6.dp)) {
@@ -379,9 +380,9 @@ private fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.clip(RoundedCornerShape(999.dp)).background(if (on) pal.accent.copy(alpha = 0.15f) else Color.Transparent).padding(horizontal = 14.dp, vertical = 3.dp),
-                    ) { Ic(ic, if (on) pal.accent else pal.muted, 24.dp, label) }
-                    Text(label, fontSize = 10.5.sp, color = if (on) pal.accent else pal.muted, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                        Modifier.clip(RoundedCornerShape(999.dp)).background(if (on) pal.accent.copy(alpha = 0.15f) else Color.Transparent).padding(horizontal = 10.dp, vertical = 3.dp),
+                    ) { Ic(ic, if (on) pal.accent else pal.muted, 22.dp, label) }
+                    Text(label, fontSize = 10.sp, color = if (on) pal.accent else pal.muted, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                 }
             }
         }
@@ -1226,12 +1227,12 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("summary", "สรุปรูปแบบสัญญาณ และวิธีป้องกัน", "วิเคราะห์ออฟไลน์"),
         Triple("voice", "บันทึกเสียง / ฟังและแปลต่อเนื่อง", "ไฟล์ WAV · ถอดเสียงพร้อมแปล"),
         Triple("ai", "ผู้ช่วย AI", "ถาม‑ตอบจากข้อมูลที่สแกนได้"),
-        Triple("sdr", "อุปกรณ์เสริม (RTL‑SDR)", "433 / 868 / 915 MHz / ADS‑B"),
+        Triple("camera", "กล้องสังเกตการณ์ (EO)", "ยืนยันด้วยตา + หาทิศ · ถ่ายภาพหลักฐาน"),
         Triple("antenna", "คู่มือเสาอากาศ", "ปรับความยาวตามย่าน · เคล็ดหาทิศ"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val badges = mapOf("response" to "ใหม่", "antenna" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
-    val icons = mapOf("response" to Ico.target, "antenna" to Ico.waves, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
+    val icons = mapOf("response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
@@ -1239,6 +1240,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
                 when (sub) {
                     "report" -> ReportV6(reportPick)
                     "response" -> ResponseGuideScreen()
+                    "camera" -> CameraEoScreen()
                     "antenna" -> AntennaGuideScreen()
                     "checklist" -> ChecklistScreen()
                     "privacy" -> PrivacyTab()
