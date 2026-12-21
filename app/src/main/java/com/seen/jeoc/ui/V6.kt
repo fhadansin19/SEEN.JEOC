@@ -128,11 +128,22 @@ fun Stripe(h: Dp = 3.dp) {
 @Composable
 fun Pane(modifier: Modifier = Modifier, bg: Color? = null, border: Color? = null, pad: Dp = 14.dp, content: @Composable () -> Unit) {
     val pal = LocalPal.current
+    val base = bg ?: pal.panel
+    val shape = RoundedCornerShape(16.dp)
+    // V7.3: ไล่เฉดบางๆ จากสว่างด้านบนลงล่าง ให้การ์ดดูมีมิติ (เฉพาะพื้นมาตรฐาน ไม่แตะพื้นสีเน้น)
+    val fill = if (bg == null)
+        Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(base.liftV6(0.08f), base, base.liftV6(-0.03f))))
+    else Modifier.background(base)
     Box(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg ?: pal.panel)
-            .border(1.dp, border ?: pal.border, RoundedCornerShape(16.dp)).padding(pad),
+        modifier.fillMaxWidth().clip(shape).then(fill)
+            .border(1.dp, border ?: pal.border, shape).padding(pad),
     ) { content() }
 }
+
+/** ปรับสีให้สว่าง (f>0) หรือเข้ม (f<0) เล็กน้อย เพื่อไล่เฉดให้ดูมีมิติ */
+private fun Color.liftV6(f: Float): Color = if (f >= 0f)
+    Color(red + (1 - red) * f, green + (1 - green) * f, blue + (1 - blue) * f, alpha)
+else Color(red * (1 + f), green * (1 + f), blue * (1 + f), alpha)
 
 @Composable
 fun LvlTag(l: Level, small: Boolean = false) {

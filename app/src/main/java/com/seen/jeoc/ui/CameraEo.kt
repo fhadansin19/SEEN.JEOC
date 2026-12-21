@@ -75,6 +75,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private val GOLD = Color(0xFFD4AF61)
 
@@ -110,8 +111,11 @@ fun CameraEoScreen() {
                 SensorManager.getRotationMatrixFromVector(rm, e.values)
                 SensorManager.remapCoordinateSystem(rm, SensorManager.AXIS_X, SensorManager.AXIS_Z, rm2)
                 SensorManager.getOrientation(rm2, o)
-                az = ((Math.toDegrees(o[0].toDouble()).toFloat()) + 360f) % 360f
-                el = Math.toDegrees(o[1].toDouble()).toFloat()
+                // กรองให้นิ่ง (low-pass) ไม่ให้ตัวเลขกระพริบ — az เป็นวงกลมจึงเฉลี่ยตามเส้นทางสั้นสุด
+                val raw = ((Math.toDegrees(o[0].toDouble()).toFloat()) + 360f) % 360f
+                var d = raw - az; if (d > 180f) d -= 360f; if (d < -180f) d += 360f
+                az = (az + 0.15f * d + 360f) % 360f
+                el += 0.15f * (Math.toDegrees(o[1].toDouble()).toFloat() - el)
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
@@ -124,6 +128,7 @@ fun CameraEoScreen() {
     var irOn by remember { mutableStateOf(false) }
     val irFlag = remember { AtomicBoolean(false) }
     var irBmp by remember { mutableStateOf<ImageBitmap?>(null) }
+    val irRawRef = remember { AtomicReference<Bitmap?>(null) }
     val lut = remember { ironbowLut() }
     val analysisExec = remember { Executors.newSingleThreadExecutor() }
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
@@ -132,7 +137,7 @@ fun CameraEoScreen() {
     val imageAnalysis = remember {
         ImageAnalysis.Builder().setTargetResolution(Size(320, 240)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build().also { ia ->
             ia.setAnalyzer(analysisExec) { proxy ->
-                try { if (irFlag.get()) yToIronbow(proxy, lut)?.let { irBmp = it.asImageBitmap() } } catch (_: Throwable) {} finally { proxy.close() }
+                try { if (irFlag.get()) yToIronbow(proxy, lut)?.let { b -> irRawRef.set(b); irBmp = b.asImageBitmap() } } catch (_: Throwable) {} finally { proxy.close() }
             }
         }
     }
@@ -302,11 +307,18 @@ fun CameraEoScreen() {
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                         val tag = if (irOn) "_IR" else ""
                         val file = File(folder, "EO_%s_az%03d_el%+03d%s.jpg".format(stamp, az.toInt(), el.toInt(), tag))
-                        val opts = ImageCapture.OutputFileOptions.Builder(file).build()
-                        imageCapture.takePicture(opts, ContextCompat.getMainExecutor(ctx), object : ImageCapture.OnImageSavedCallback {
-                            override fun onImageSaved(r: ImageCapture.OutputFileResults) { status = "บันทึกภาพการพบเห็น · ทิศ %03d° · %s".format(az.toInt(), file.name) }
-                            override fun onError(e: ImageCaptureException) { status = "ถ่ายไม่สำเร็จ: ${e.message}" }
-                        })
+                        val irB = irRawRef.get()
+                        if (irOn && irB != null) {
+                            // โหมด IR: บันทึกภาพเทอร์มอลจำลองที่เห็นจริง
+                            val ok = runCatching { java.io.FileOutputStream(file).use { irB.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.isSuccess
+                            status = if (ok) "บันทึกภาพ IR · ทิศ %03d° · %s".format(az.toInt(), file.name) else "บันทึก IR ไม่สำเร็จ"
+                        } else {
+                            val opts = ImageCapture.OutputFileOptions.Builder(file).build()
+                            imageCapture.takePicture(opts, ContextCompat.getMainExecutor(ctx), object : ImageCapture.OnImageSavedCallback {
+                                override fun onImageSaved(r: ImageCapture.OutputFileResults) { status = "บันทึกภาพการพบเห็น · ทิศ %03d° · %s".format(az.toInt(), file.name) }
+                                override fun onError(e: ImageCaptureException) { status = "ถ่ายไม่สำเร็จ: ${e.message}" }
+                            })
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White)) }

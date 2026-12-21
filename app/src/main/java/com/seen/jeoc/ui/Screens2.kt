@@ -733,7 +733,7 @@ fun SdrTab() {
 
         // V7.1: เสียงจากคลื่น SDR (รับอย่างเดียว — แปลงสัญญาณที่รับเข้ามาเป็นเสียง ไม่ส่งคลื่น)
         if (connected && sweep == null) {
-            Section("เสียงจากคลื่น (ใหม่ V7.1)", "แปลงสัญญาณที่จุดจูนเป็นเสียง · รับอย่างเดียว ไม่ส่งคลื่น")
+            Section("เสียงจากคลื่น", "แปลงสัญญาณที่จุดจูนเป็นเสียง · รับอย่างเดียว ไม่ส่งคลื่น")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("ปิดเสียง", amode == SdrAudio.Mode.OFF) { SdrAudio.setMode(SdrAudio.Mode.OFF) }
                 Chip("ไกเกอร์ · หาทิศ", amode == SdrAudio.Mode.GEIGER) { SdrAudio.setMode(SdrAudio.Mode.GEIGER) }
