@@ -44,9 +44,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,27 +64,29 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.seen.jeoc.GeoStore
+import com.seen.jeoc.Mgrs
+import kotlinx.coroutines.delay
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 private val GOLD = Color(0xFFD4AF61)
 
 /**
- * V7.3 — กล้องสังเกตการณ์ทางแสง (EO) · หน้าตาแบบ HUD มีมิติ
- * ภาพสด + แถบเข็มทิศ + กรอบมุม + เส้นเล็ง + ทิศ/มุมเงย/ละติจูด-ลองจิจูด + ถ่ายภาพหลักฐาน
- * โหมด IR จำลอง (ลงสีเทอร์มอล — เน้นของสว่าง/ร้อน ไม่ใช่วัดอุณหภูมิจริง) · บีบซูม/แตะโฟกัส
- * รับภาพอย่างเดียว ไม่ส่งคลื่น
+ * V7.4 — กล้องสังเกตการณ์ทางแสง (EO) · HUD มีมิติ + สลับโหมดกล้อง
+ * โหมด: ปกติ / IR (ไล่สีเทอร์มอล) / เขียว (กลางคืน) — ทั้งหมดเป็นตัวกรองภาพ ไม่ใช่เซนเซอร์ความร้อนจริง
+ * เส้นเล็ง + แถบเข็มทิศ + ทิศ/มุมเงย + MGRS + ละติจูด/ลองจิจูด · บีบซูม/แตะโฟกัส · รับภาพอย่างเดียว ไม่ส่งคลื่น
  */
 @Composable
 fun CameraEoScreen() {
@@ -111,7 +114,6 @@ fun CameraEoScreen() {
                 SensorManager.getRotationMatrixFromVector(rm, e.values)
                 SensorManager.remapCoordinateSystem(rm, SensorManager.AXIS_X, SensorManager.AXIS_Z, rm2)
                 SensorManager.getOrientation(rm2, o)
-                // กรองให้นิ่ง (low-pass) ไม่ให้ตัวเลขกระพริบ — az เป็นวงกลมจึงเฉลี่ยตามเส้นทางสั้นสุด
                 val raw = ((Math.toDegrees(o[0].toDouble()).toFloat()) + 360f) % 360f
                 var d = raw - az; if (d > 180f) d -= 360f; if (d < -180f) d += 360f
                 az = (az + 0.15f * d + 360f) % 360f
@@ -125,19 +127,26 @@ fun CameraEoScreen() {
 
     val imageCapture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build() }
     var status by remember { mutableStateOf<String?>(null) }
-    var irOn by remember { mutableStateOf(false) }
-    val irFlag = remember { AtomicBoolean(false) }
-    var irBmp by remember { mutableStateOf<ImageBitmap?>(null) }
-    val irRawRef = remember { AtomicReference<Bitmap?>(null) }
-    val lut = remember { ironbowLut() }
+    // โหมดกล้อง: 0 ปกติ · 1 IR · 2 เขียว
+    var camMode by remember { mutableIntStateOf(0) }
+    val modeFlag = remember { AtomicInteger(0) }
+    var fxBmp by remember { mutableStateOf<ImageBitmap?>(null) }
+    val fxRawRef = remember { AtomicReference<Bitmap?>(null) }
+    val ironLut = remember { ironbowLut() }
+    val greenLut = remember { greenLut() }
     val analysisExec = remember { Executors.newSingleThreadExecutor() }
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
     var pvRef by remember { mutableStateOf<PreviewView?>(null) }
+    var showPrivacy by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(5000); showPrivacy = false }
 
     val imageAnalysis = remember {
         ImageAnalysis.Builder().setTargetResolution(Size(320, 240)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build().also { ia ->
             ia.setAnalyzer(analysisExec) { proxy ->
-                try { if (irFlag.get()) yToIronbow(proxy, lut)?.let { b -> irRawRef.set(b); irBmp = b.asImageBitmap() } } catch (_: Throwable) {} finally { proxy.close() }
+                try {
+                    val m = modeFlag.get()
+                    if (m != 0) yToColor(proxy, if (m == 1) ironLut else greenLut)?.let { b -> fxRawRef.set(b); fxBmp = b.asImageBitmap() }
+                } catch (_: Throwable) {} finally { proxy.close() }
             }
         }
     }
@@ -163,7 +172,6 @@ fun CameraEoScreen() {
             return@Box
         }
 
-        // กล้อง + ท่าทางซูม/โฟกัส
         AndroidView(
             modifier = Modifier.fillMaxSize()
                 .pointerInput(Unit) {
@@ -201,23 +209,21 @@ fun CameraEoScreen() {
             },
         )
 
-        // ชั้น IR จำลอง (ทับภาพเมื่อเปิด)
-        if (irOn) irBmp?.let {
-            Image(it, contentDescription = "ภาพโหมด IR จำลอง", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        // ชั้นตัวกรองภาพ (IR / เขียว) ทับภาพเมื่อเปิด
+        if (camMode != 0) fxBmp?.let {
+            Image(it, contentDescription = "ภาพโหมดกล้อง", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
 
-        // ขอบมืด (vignette) ให้ดูมีมิติ
+        // ขอบมืด (vignette)
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Transparent, Color(0x66000000)), center = center, radius = size.maxDimension * 0.62f))
         }
 
-        // แถบเข็มทิศด้านบน + กรอบมุม + เส้นเล็ง
+        // เข็มทิศริบบิ้น + กรอบมุม + เส้นเล็ง
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height
-            // เข็มทิศริบบิ้น
             val ribbonY = 150f.coerceAtMost(h * 0.12f) + 24.dp.toPx()
-            val span = 140f // องศาที่แสดง
-            val pxPerDeg = w / span
+            val pxPerDeg = w / 140f
             drawLine(Color(0x33FFFFFF), Offset(0f, ribbonY), Offset(w, ribbonY), 1f)
             var d = -70
             while (d <= 70) {
@@ -229,23 +235,15 @@ fun CameraEoScreen() {
                 }
                 d += 10
             }
-            // เครื่องหมายกลาง (ทิศที่เล็ง)
             val cxr = w / 2f
             drawLine(GOLD, Offset(cxr, ribbonY + 4.dp.toPx()), Offset(cxr, ribbonY - 20.dp.toPx()), 2.5.dp.toPx())
 
-            // กรอบมุม 4 มุม
-            val m = 16.dp.toPx(); val len = 26.dp.toPx()
-            val cb = GOLD.copy(alpha = 0.9f); val sw = 2.dp.toPx()
-            // ซ้ายบน
+            val m = 16.dp.toPx(); val len = 26.dp.toPx(); val cb = GOLD.copy(alpha = 0.9f); val sw = 2.dp.toPx()
             drawLine(cb, Offset(m, m + 44.dp.toPx()), Offset(m, m + 44.dp.toPx() + len), sw); drawLine(cb, Offset(m, m + 44.dp.toPx()), Offset(m + len, m + 44.dp.toPx()), sw)
-            // ขวาบน
             drawLine(cb, Offset(w - m, m + 44.dp.toPx()), Offset(w - m, m + 44.dp.toPx() + len), sw); drawLine(cb, Offset(w - m, m + 44.dp.toPx()), Offset(w - m - len, m + 44.dp.toPx()), sw)
-            // ซ้ายล่าง
             drawLine(cb, Offset(m, h - m), Offset(m, h - m - len), sw); drawLine(cb, Offset(m, h - m), Offset(m + len, h - m), sw)
-            // ขวาล่าง
             drawLine(cb, Offset(w - m, h - m), Offset(w - m, h - m - len), sw); drawLine(cb, Offset(w - m, h - m), Offset(w - m - len, h - m), sw)
 
-            // เส้นเล็งกลางจอ
             val cx = w / 2f; val cy = h / 2f; val r = 30.dp.toPx()
             drawCircle(GOLD, r, center = Offset(cx, cy), style = Stroke(1.5.dp.toPx()))
             val g = 12.dp.toPx(); val arm = 24.dp.toPx()
@@ -256,40 +254,55 @@ fun CameraEoScreen() {
             drawCircle(GOLD, 2.dp.toPx(), center = Offset(cx, cy))
         }
 
-        // แผงเทเลเมทรี ซ้ายบน (ใต้ริบบิ้น)
+        // แผงเทเลเมทรี ซ้ายบน — ทิศ / มุมเงย / MGRS / พิกัด
         Column(Modifier.align(Alignment.TopStart).padding(top = 58.dp, start = 12.dp, end = 12.dp)) {
             Column(
                 Modifier.clip(RoundedCornerShape(14.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xE60C0F15), Color(0xCC0C0F15))))
                     .border(1.dp, Color(0x55D4AF61), RoundedCornerShape(14.dp)).padding(horizontal = 13.dp, vertical = 10.dp),
             ) {
-                Text("ทิศ %03d° · %s".format(az.toInt(), dir8(az)), color = Color(0xFFF5E8C8), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("มุมเงย %+d°  ·  เข็มทิศแม่เหล็ก".format(el.toInt()), color = Color(0xFFBFC6D2), fontSize = 11.sp)
-                Spacer(Modifier.size(5.dp))
-                val ll = me?.let { "%.5f, %.5f".format(it.lat, it.lon) } ?: "กำลังหาพิกัด…"
-                Text("พิกัด  $ll", color = Color(0xFF9FE7BD), fontSize = 12.5.sp)
-                me?.let { Text("ความแม่น ±%.0f ม.".format(it.acc), color = Color(0xFF7E8795), fontSize = 10.5.sp) }
+                Text("ทิศ %03d°  ·  %s".format(az.toInt(), dir8(az)), color = Color(0xFFF5E8C8), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("มุมเงย %+d°".format(el.toInt()), color = Color(0xFFBFC6D2), fontSize = 11.sp)
+                Spacer(Modifier.size(6.dp))
+                val ll = me
+                if (ll != null) {
+                    val mgrs = runCatching { Mgrs.of(ll.lat, ll.lon, 5) }.getOrNull()
+                    if (mgrs != null) Text("MGRS  $mgrs", color = GOLD, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    val ns = if (ll.lat >= 0) "N" else "S"; val ew = if (ll.lon >= 0) "E" else "W"
+                    Text("%.5f°%s  %.5f°%s".format(kotlin.math.abs(ll.lat), ns, kotlin.math.abs(ll.lon), ew),
+                        color = Color(0xFF9FE7BD), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    Text("ความแม่น ±%.0f ม.".format(ll.acc), color = Color(0xFF7E8795), fontSize = 10.sp)
+                } else {
+                    Text("กำลังหาพิกัด GPS…", color = Color(0xFF7E8795), fontSize = 12.sp)
+                }
             }
-            Spacer(Modifier.size(8.dp))
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x33D4AF61)).border(1.dp, Color(0x66D4AF61), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Ic(Ico.warn, GOLD, 14.dp); Spacer(Modifier.width(6.dp))
-                Text("ใช้สังเกตอากาศยาน — ไม่ถ่ายบุคคล · ภาพที่มีคนทำตามระเบียบหน่วย", color = Color(0xFFE6D9B6), fontSize = 10.sp)
+            if (showPrivacy) {
+                Spacer(Modifier.size(8.dp))
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x33D4AF61)).border(1.dp, Color(0x66D4AF61), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Ic(Ico.warn, GOLD, 14.dp); Spacer(Modifier.width(6.dp))
+                    Text("สังเกตอากาศยาน — ไม่ถ่ายบุคคล (ระเบียบหน่วย)", color = Color(0xFFE6D9B6), fontSize = 10.sp)
+                }
             }
         }
 
-        // ปุ่ม IR ขวาบน
+        // สวิตช์โหมดกล้อง ขวาบน
         Column(Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = 12.dp), horizontalAlignment = Alignment.End) {
-            Box(
-                Modifier.clip(RoundedCornerShape(12.dp))
-                    .background(if (irOn) GOLD else Color(0xCC0C0F15)).border(1.dp, Color(0x66D4AF61), RoundedCornerShape(12.dp))
-                    .clickable { irOn = !irOn; irFlag.set(irOn); if (!irOn) irBmp = null }.padding(horizontal = 13.dp, vertical = 9.dp),
-            ) { Text(if (irOn) "IR เปิด" else "IR จำลอง", color = if (irOn) Color(0xFF0C0F15) else Color(0xFFF5E8C8), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-            if (irOn) {
-                Spacer(Modifier.size(6.dp))
-                Text("ไม่ใช่การวัดอุณหภูมิจริง", color = Color(0xFFE6D9B6), fontSize = 9.5.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x990C0F15)).padding(horizontal = 6.dp, vertical = 3.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xCC0C0F15)).border(1.dp, Color(0x55D4AF61), RoundedCornerShape(999.dp)).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf("ปกติ", "IR", "เขียว").forEachIndexed { i, name ->
+                    val on = camMode == i
+                    Text(
+                        name, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        color = if (on) Color(0xFF0C0F15) else Color(0xFFCBD2DC),
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(if (on) GOLD else Color.Transparent)
+                            .clickable { camMode = i; modeFlag.set(i); if (i == 0) fxBmp = null }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
 
@@ -305,13 +318,12 @@ fun CameraEoScreen() {
                         val base = ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
                         val folder = File(base, "sightings").apply { mkdirs() }
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                        val tag = if (irOn) "_IR" else ""
+                        val tag = when (camMode) { 1 -> "_IR"; 2 -> "_NV"; else -> "" }
                         val file = File(folder, "EO_%s_az%03d_el%+03d%s.jpg".format(stamp, az.toInt(), el.toInt(), tag))
-                        val irB = irRawRef.get()
-                        if (irOn && irB != null) {
-                            // โหมด IR: บันทึกภาพเทอร์มอลจำลองที่เห็นจริง
-                            val ok = runCatching { java.io.FileOutputStream(file).use { irB.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.isSuccess
-                            status = if (ok) "บันทึกภาพ IR · ทิศ %03d° · %s".format(az.toInt(), file.name) else "บันทึก IR ไม่สำเร็จ"
+                        val fxB = fxRawRef.get()
+                        if (camMode != 0 && fxB != null) {
+                            val ok = runCatching { java.io.FileOutputStream(file).use { fxB.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.isSuccess
+                            status = if (ok) "บันทึกภาพ · ทิศ %03d° · %s".format(az.toInt(), file.name) else "บันทึกไม่สำเร็จ"
                         } else {
                             val opts = ImageCapture.OutputFileOptions.Builder(file).build()
                             imageCapture.takePicture(opts, ContextCompat.getMainExecutor(ctx), object : ImageCapture.OnImageSavedCallback {
@@ -340,6 +352,16 @@ private fun ironbowLut(): IntArray {
         intArrayOf(190, 0, 90), intArrayOf(240, 70, 0), intArrayOf(255, 160, 0),
         intArrayOf(255, 230, 110), intArrayOf(255, 255, 255),
     )
+    return lutFrom(stops)
+}
+
+/** โหมดเขียว (กลางคืน): ความสว่าง → เขียว */
+private fun greenLut(): IntArray = IntArray(256) { i ->
+    val g = (i * 1.15f).toInt().coerceAtMost(255)
+    (0xFF shl 24) or (0 shl 16) or (g shl 8) or (g / 6)
+}
+
+private fun lutFrom(stops: Array<IntArray>): IntArray {
     val n = stops.size
     return IntArray(256) { i ->
         val t = i / 255.0 * (n - 1)
@@ -353,8 +375,8 @@ private fun ironbowLut(): IntArray {
     }
 }
 
-/** แปลงความสว่าง (Y) ของเฟรมเป็นภาพสีเทอร์มอลจำลอง */
-private fun yToIronbow(p: ImageProxy, lut: IntArray): Bitmap? {
+/** แปลงความสว่าง (Y) ของเฟรมเป็นภาพตามตารางสี */
+private fun yToColor(p: ImageProxy, lut: IntArray): Bitmap? {
     val plane = p.planes.getOrNull(0) ?: return null
     val buf = plane.buffer
     val rs = plane.rowStride

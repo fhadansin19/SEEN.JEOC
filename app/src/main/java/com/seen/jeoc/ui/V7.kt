@@ -214,3 +214,58 @@ fun AntennaGuideScreen() {
         )
     }
 }
+
+/* ============================================================ อุปกรณ์เสริม & ส่วนเสริม (V7.4) */
+
+/** V7.4: รวม plugin (ฟีเจอร์ซอฟต์แวร์) และฮาร์ดแวร์ที่ต่อเพิ่มได้ · อัปเดตตามเวอร์ชัน */
+@Composable
+fun AddonsScreen() {
+    val pal = LocalPal.current
+    val green = GREEN
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+
+        Text("ส่วนเสริมซอฟต์แวร์ (Plugin)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.gold, modifier = Modifier.padding(bottom = 2.dp))
+        Text("ฟีเจอร์ในแอป เพิ่มขึ้นตามเวอร์ชัน", fontSize = 11.sp, color = pal.dim, modifier = Modifier.padding(bottom = 8.dp))
+        AddonRow(Ico.sdr, "เสียงจากคลื่น SDR", "ไกเกอร์หาทิศ · ถอดเสียง NFM/FM/AM", "V7.1", green)
+        AddonRow(Ico.cam, "กล้องสังเกตการณ์ EO", "เส้นเล็ง · ทิศ · MGRS · ถ่ายหลักฐาน", "V7.2", green)
+        AddonRow(Ico.cam, "โหมดกล้อง IR / เขียว", "ตัวกรองภาพช่วยสังเกตกลางคืน", "V7.4", green)
+        AddonRow(Ico.target, "แนวทางตอบโต้ (ตั้งรับ)", "ช่วยตัดสินใจ · รับอย่างเดียว", "V7.0", green)
+        AddonRow(Ico.waves, "คู่มือเสาอากาศ", "ปรับความยาวตามย่าน", "V7.0", green)
+        AddonRow(Ico.detect, "สเปกตรัม SDR ในหน้าตรวจจับ", "สแกนคลื่นจากหน้าตรวจจับ", "V7.3", green)
+
+        Spacer(Modifier.height(16.dp))
+        Text("ฮาร์ดแวร์ที่ต่อเพิ่มได้", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.gold, modifier = Modifier.padding(bottom = 2.dp))
+        Text("อุปกรณ์เสริมภายนอก · รับอย่างเดียว ถูกกฎหมาย", fontSize = 11.sp, color = pal.dim, modifier = Modifier.padding(bottom = 8.dp))
+        AddonRow(Ico.sdr, "RTL‑SDR Blog V4", "24 MHz–1.7 GHz · ต่อ USB‑OTG", "รองรับแล้ว", green)
+        AddonRow(Ico.waves, "เสาไดโพล / ADS‑B 1090 / GNSS active", "เลือกเสาตามย่าน · GNSS ต้องเปิด bias‑tee", "รองรับแล้ว", green)
+        AddonRow(Ico.cam, "กล้องเทอร์มอล USB‑C", "InfiRay / Topdon / Seek — วัดความร้อนจริง", "เร็วๆ นี้", pal.gold)
+        AddonRow(Ico.sdr, "HackRF / AntSDR", "2.4 / 5.8 GHz (วิดีโอ FPV, ลิงก์ DJI)", "ยังไม่รองรับ", pal.muted)
+
+        Text(
+            "หน้านี้อัปเดตทุกเวอร์ชัน · Plugin = ฟีเจอร์ซอฟต์แวร์ในแอป · ฮาร์ดแวร์ = อุปกรณ์ที่ต่อเพิ่มภายนอก",
+            fontSize = 11.sp, color = pal.muted, lineHeight = 16.sp, modifier = Modifier.padding(top = 14.dp, bottom = 20.dp),
+        )
+    }
+}
+
+@Composable
+private fun AddonRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, status: String, statusColor: Color) {
+    val pal = LocalPal.current
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(13.dp)).background(pal.card).border(1.dp, pal.border, RoundedCornerShape(13.dp)).padding(11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(pal.gold.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Ic(icon, pal.gold, 19.dp) }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+            Text(sub, fontSize = 11.sp, color = pal.dim, lineHeight = 15.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColor,
+            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(statusColor.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}

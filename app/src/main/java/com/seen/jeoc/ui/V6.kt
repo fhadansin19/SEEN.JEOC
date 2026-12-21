@@ -225,7 +225,8 @@ fun IconTile(icon: ImageVector, bg: Color, fg: Color, size: Dp = 44.dp, iconSize
 }
 
 fun typeIcon(f: Finding): ImageVector = when (f.type) {
-    FType.DRONE -> Ico.drone
+    // ยังไม่ยืนยันว่าเป็นโดรน (เช่น ได้ยินจากเสียงอย่างเดียว) → ใช้ไอคอนคลื่นเสียง ไม่ใช่ไอคอนโดรน
+    FType.DRONE -> if (f.unconfirmed) Ico.waves else Ico.drone
     FType.INTERFERENCE -> Ico.waves
     FType.GNSS -> Ico.gnss
     FType.EAVESDROP -> if (f.title.contains("กล้อง")) Ico.cam else Ico.mic
@@ -1242,10 +1243,11 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("ai", "ผู้ช่วย AI", "ถาม‑ตอบจากข้อมูลที่สแกนได้"),
         Triple("camera", "กล้องสังเกตการณ์ (EO)", "ยืนยันด้วยตา + หาทิศ · ถ่ายภาพหลักฐาน"),
         Triple("antenna", "คู่มือเสาอากาศ", "ปรับความยาวตามย่าน · เคล็ดหาทิศ"),
+        Triple("addons", "อุปกรณ์เสริม & ส่วนเสริม", "Plugin ซอฟต์แวร์ + ฮาร์ดแวร์ที่ต่อเพิ่มได้"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val badges = mapOf("response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
-    val icons = mapOf("response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
+    val icons = mapOf("response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
@@ -1255,6 +1257,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
                     "response" -> ResponseGuideScreen()
                     "camera" -> CameraEoScreen()
                     "antenna" -> AntennaGuideScreen()
+                    "addons" -> AddonsScreen()
                     "checklist" -> ChecklistScreen()
                     "privacy" -> PrivacyTab()
                     "guard" -> GuardTab()
@@ -1668,17 +1671,25 @@ private fun CategoryPanel() {
             row.forEach { gs ->
                 val on = open == gs.g.name
                 val flagged = gs.level != Level.INFO && gs.count > 0
+                val tileBase = if (on) pal.accent.copy(alpha = 0.14f) else pal.card
+                val accent = if (flagged) pal.lvlText(gs.level) else pal.gold
+                val iconTint = if (flagged) pal.lvlText(gs.level) else if (gs.count > 0) pal.gold else pal.muted
                 Column(
-                    Modifier.weight(1f).heightIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(if (on) pal.accent.copy(alpha = 0.14f) else pal.card)
-                        .border(1.dp, if (on) pal.accent else if (flagged) pal.lvlFill(gs.level).copy(alpha = 0.6f) else pal.border, RoundedCornerShape(12.dp))
+                    Modifier.weight(1f).heightIn(min = 80.dp).clip(RoundedCornerShape(14.dp))
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tileBase.liftV6(0.10f), tileBase, tileBase.liftV6(-0.04f))))
+                        .border(1.dp, if (on) pal.accent else if (flagged) pal.lvlFill(gs.level).copy(alpha = 0.7f) else pal.gold.copy(alpha = if (gs.count > 0) 0.28f else 0.12f), RoundedCornerShape(14.dp))
                         .clickable { open = if (on) null else gs.g.name; showAll = false }.padding(horizontal = 9.dp, vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Ic(groupIcon(gs.g), if (flagged) pal.lvlText(gs.level) else if (gs.count > 0) pal.text else pal.muted, 18.dp)
+                        Box(
+                            Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
+                                .background(iconTint.copy(alpha = if (gs.count > 0) 0.16f else 0.08f)),
+                            contentAlignment = Alignment.Center,
+                        ) { Ic(groupIcon(gs.g), iconTint, 18.dp) }
                         Spacer(Modifier.weight(1f))
-                        Text("${gs.count}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (gs.count == 0) pal.muted else pal.text)
+                        Text("${gs.count}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (gs.count == 0) pal.muted else pal.text)
                     }
-                    Text(gs.g.short, fontSize = 11.5.sp, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                    Text(gs.g.short, fontSize = 11.5.sp, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (gs.count == 0) "ไม่พบ" else gs.level.th, fontSize = 10.sp, color = if (flagged) pal.lvlText(gs.level) else pal.muted)
                         if (gs.fresh > 0) {

@@ -646,7 +646,7 @@ fun SdrTab() {
     var host by rememberSaveable { mutableStateOf(Prefs.sdrHost) }
     var port by rememberSaveable { mutableStateOf(Prefs.sdrPort.toString()) }
     var mhz by rememberSaveable { mutableStateOf("433.92") }
-    var guide by rememberSaveable { mutableStateOf(!connected) }
+    var guide by rememberSaveable { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == android.app.Activity.RESULT_OK) Sdr.connect("127.0.0.1", 14423)
@@ -655,9 +655,9 @@ fun SdrTab() {
 
     Scroll {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Section("ติดตั้งอุปกรณ์เสริม", "ขยายย่านรับนอกเหนือจากชิปในมือถือ")
+            Section("เชื่อมต่อ SDR", "จูน · สเปกตรัม · รายละเอียดอุปกรณ์เสริมอยู่ที่ เพิ่มเติม › อุปกรณ์เสริม")
             Spacer(Modifier.weight(1f))
-            Chip(if (guide) "ซ่อนคู่มือ" else "คู่มือ", guide) { guide = !guide }
+            Chip(if (guide) "ซ่อนวิธีต่อ" else "วิธีต่อ", guide) { guide = !guide }
         }
         if (guide) {
             Outline {
