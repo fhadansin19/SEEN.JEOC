@@ -78,6 +78,7 @@ import com.seen.jeoc.Hub
 import com.seen.jeoc.Kind
 import com.seen.jeoc.MyLoc
 import com.seen.jeoc.Prefs
+import com.seen.jeoc.Sky
 import com.seen.jeoc.Sev
 import com.seen.jeoc.Sig
 import com.seen.jeoc.Strength

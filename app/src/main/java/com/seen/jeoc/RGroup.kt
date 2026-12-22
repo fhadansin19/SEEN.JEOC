@@ -121,6 +121,11 @@ object Groups {
                     val note = if (gv.isEmpty()) "ไม่พบ" else cats.joinToString(" · ") { "${it.key} ${it.value.size}" } + " · MAC ปิดบัง"
                     GroupSum(g, gv.size, lvl, note, gf, gv)
                 }
+                RGroup.WATCH -> {
+                    val top = gv.maxByOrNull { it.sig.maxLevel }
+                    val note = if (gv.isEmpty()) "ไม่พบ" else "นาฬิกา/สายรัดข้อมือ ${gv.size}" + (top?.let { " · แรงสุด ${it.sig.maxLevel.toInt()} dBm" } ?: "") + " · ตามล่าได้"
+                    GroupSum(g, gv.size, lvl, note, gf, gv)
+                }
                 RGroup.CELL -> GroupSum(g, gv.size, lvl,
                     if (gv.isEmpty()) "ไม่พบ" else gv.take(3).joinToString(" · ") { "${it.sig.name.ifBlank { it.sig.cat }} ${it.sig.maxLevel.toInt()} dBm" }, gf, gv)
                 RGroup.UNKNOWN -> GroupSum(g, gv.size + gf.size, lvl,

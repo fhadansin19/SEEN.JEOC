@@ -50,11 +50,13 @@ object Sky {
             override fun onSatelliteStatusChanged(s: GnssStatus) {
                 val out = ArrayList<Obj>(s.satelliteCount)
                 for (i in 0 until s.satelliteCount) {
-                    if (!s.hasAzimuthDegrees(i) || !s.hasElevationDegrees(i)) continue
-                    val con = consName(s.constellationType(i))
+                    val el = s.getElevationDegrees(i)
+                    val azi = s.getAzimuthDegrees(i)
+                    if (el <= 0f && azi == 0f) continue // ไม่มีข้อมูลตำแหน่ง
+                    val con = consName(s.getConstellationType(i))
                     out += Obj(
-                        "$con-${s.svid(i)}", "$con ${s.svid(i)}", Kind.GNSS,
-                        s.azimuthDegrees(i), s.elevationDegrees(i), s.cn0DbHz(i), s.usedInFix(i),
+                        "$con-${s.getSvid(i)}", "$con ${s.getSvid(i)}", Kind.GNSS,
+                        azi, el, s.getCn0DbHz(i), s.usedInFix(i),
                     )
                 }
                 gnss.value = out.sortedByDescending { it.el }
