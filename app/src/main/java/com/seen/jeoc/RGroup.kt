@@ -11,6 +11,7 @@ enum class RGroup(val th: String, val short: String, val threat: Boolean) {
     CAMERA("กล้อง / ดักฟัง", "กล้อง", true),
     WIFI("Wi‑Fi จุดกระจาย", "Wi‑Fi", false),
     BLE("Bluetooth อุปกรณ์ส่วนตัว", "Bluetooth", false),
+    WATCH("นาฬิกา / สายรัดข้อมือ", "นาฬิกา", false),
     CELL("เสาโทรศัพท์มือถือ", "เสา", false),
     AIR("อากาศยาน (ADS‑B)", "อากาศยาน", false),
     UNKNOWN("ไม่ทราบประเภท", "ไม่ทราบ", false),
@@ -46,6 +47,7 @@ object Groups {
         SigCat.TRACKER -> RGroup.TRACKER
         SigCat.CELL -> RGroup.CELL
         SigCat.AP -> RGroup.WIFI
+        SigCat.WATCH -> RGroup.WATCH
         SigCat.PERSONAL -> if (v.sig.band == Band.BLE) RGroup.BLE else RGroup.WIFI
         SigCat.UNKNOWN -> RGroup.UNKNOWN
     }

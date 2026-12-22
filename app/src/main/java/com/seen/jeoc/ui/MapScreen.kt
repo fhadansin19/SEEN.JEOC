@@ -500,6 +500,10 @@ fun MapTab() {
     var follow by remember { mutableStateOf(true) }
     var style by remember { mutableIntStateOf(Prefs.mapStyle) }
     var sweepOn by remember { mutableStateOf(Prefs.mapSweep) }
+    var satView by remember { mutableStateOf(false) }
+    val gnssSats by Sky.gnss.collectAsState()
+    val leoSats by Sky.leo.collectAsState()
+    val tleNote by Sky.tleNote.collectAsState()
     var panel by remember { mutableIntStateOf(0) } // 0 สถานะ, 1 เป้า, 2 อากาศยาน, 3 แจ้งเตือน, 4 สัญลักษณ์
     var open by remember { mutableStateOf(false) }
     var scene by remember { mutableStateOf(Scene()) }
@@ -515,8 +519,12 @@ fun MapTab() {
     overlay.onPan = { follow = false }
 
     DisposableEffect(Unit) {
+        Sky.start(ctx)
         GeoStore.startCompass(ctx)
-        onDispose { GeoStore.stopCompass(ctx) }
+        onDispose { GeoStore.stopCompass(ctx); Sky.stop() }
+    }
+    LaunchedEffect(satView) {
+        while (satView) { Sky.refreshLeo(); delay(2000) }
     }
     LaunchedEffect(layers, selected, target, reg) {
         while (true) {
@@ -591,6 +599,7 @@ fun MapTab() {
                 RoundBtn(Ico.target, "ตามตำแหน่งเรา", follow) { follow = true; me?.let { goTo(it.lat, it.lon); follow = true } }
                 RoundBtn(Ico.map, "เปลี่ยนแบบแผนที่", false) { style = (style + 1) % 4; Prefs.mapStyle = style; msg = "แผนที่: ${STYLE_NAMES[style]}" }
                 RoundBtn(Ico.radar, "แสดงลำแสงกวาด", sweepOn) { sweepOn = !sweepOn; Prefs.mapSweep = sweepOn }
+                RoundBtn(Ico.satellite, "ดาวเทียม / GNSS", satView) { satView = !satView; if (satView) Sky.refreshLeo() }
                 RoundBtn(Ico.export, "ส่งออก KML", false) {
                     val f = File(ctx.cacheDir, "SEEN_JEOC_map.kml")
                     f.writeText(GeoStore.kml())
@@ -606,6 +615,7 @@ fun MapTab() {
                     MapCard { Body(it, size = 12) }
                 }
             }
+            if (satView) SatSkyView(gnssSats, leoSats, tleNote, Modifier.align(Alignment.Center)) { satView = false }
         }
 
         // ---------- แถว 3: แผงข้อมูลด้านล่าง
@@ -1100,5 +1110,77 @@ private fun ZonePanel(center: () -> Pair<Double, Double>?, onGo: (Double, Double
             }
         }
         if (watch.isEmpty()) Text("กด ☆ เฝ้าระวัง ในโหมดล่าหา หรือในการ์ดเป้าหมาย", fontSize = 11.sp, color = pal.dim)
+    }
+}
+
+/* ============================================================ V7.8 มุมมองท้องฟ้า (ดาวเทียม/GNSS) */
+
+@androidx.compose.runtime.Composable
+private fun SatSkyView(
+    gnss: List<com.seen.jeoc.Sky.Obj>,
+    leo: List<com.seen.jeoc.Sky.Obj>,
+    note: String,
+    modifier: Modifier = Modifier,
+    onClose: () -> Unit,
+) {
+    val pal = LocalPal.current
+    val gold = Color(0xFFE9C46A)
+    Column(
+        modifier
+            .padding(10.dp)
+            .fillMaxWidth(0.92f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(pal.bg.copy(alpha = 0.96f))
+            .border(1.dp, pal.border, RoundedCornerShape(18.dp))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Ic(Ico.satellite, gold, 20.dp); Spacer(Modifier.width(8.dp))
+            Body("มุมมองท้องฟ้า — ดาวเทียม", bold = true, size = 15)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onClose() }.padding(6.dp)) { Ic(Ico.back, pal.dim, 18.dp) }
+        }
+        Body("บน = ทิศเหนือ · ขอบ = ขอบฟ้า · กลาง = เหนือหัว (90°)", color = pal.dim, size = 11)
+        Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally).size(272.dp)) {
+            ComposeCanvas(Modifier.fillMaxSize()) {
+                val cx = size.width / 2f; val cy = size.height / 2f
+                val r = size.minDimension / 2f - 10f
+                val ringC = pal.border.copy(alpha = 0.7f)
+                drawCircle(ringC, r, Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+                drawCircle(ringC.copy(alpha = 0.5f), r * 2f / 3f, Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
+                drawCircle(ringC.copy(alpha = 0.5f), r / 3f, Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
+                drawLine(ringC.copy(alpha = 0.4f), Offset(cx, cy - r), Offset(cx, cy + r), 1.2f)
+                drawLine(ringC.copy(alpha = 0.4f), Offset(cx - r, cy), Offset(cx + r, cy), 1.2f)
+                fun plot(o: com.seen.jeoc.Sky.Obj, c: Color) {
+                    val rad = Math.toRadians(o.az.toDouble())
+                    val rr = ((90f - o.el.coerceIn(0f, 90f)) / 90f) * r
+                    val x = cx + (rr * kotlin.math.sin(rad)).toFloat()
+                    val y = cy - (rr * kotlin.math.cos(rad)).toFloat()
+                    drawCircle(c, 7f, Offset(x, y))
+                    drawCircle(Color.White.copy(alpha = 0.5f), 7f, Offset(x, y), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+                }
+                leo.forEach { plot(it, gold) }
+                gnss.forEach { plot(it, Color(0xFF4FA3FF)) }
+            }
+            Text("N", color = pal.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopCenter))
+            Text("S", color = pal.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomCenter))
+            Text("E", color = pal.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterEnd))
+            Text("W", color = pal.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterStart))
+        }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            LegendDot(Color(0xFF4FA3FF), "GNSS (จริง) ${gnss.size}")
+            LegendDot(gold, "ดาวเทียม LEO ${leo.size}")
+        }
+        if (gnss.isEmpty()) Text("รอสัญญาณ GNSS… ออกที่โล่ง เปิด GPS", color = pal.dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        if (leo.isEmpty() && note.isNotBlank()) Text(note, color = pal.muted, fontSize = 10.5.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun LegendDot(c: Color, t: String) {
+    val pal = LocalPal.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(c)); Spacer(Modifier.width(5.dp))
+        Text(t, color = pal.text, fontSize = 11.5.sp)
     }
 }

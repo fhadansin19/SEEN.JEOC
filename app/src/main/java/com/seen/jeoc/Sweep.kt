@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * อุปกรณ์ที่บันทึกในตัวโดยไม่ส่งสัญญาณ หรือจับคู่ Bluetooth แล้วไม่โฆษณา — มือถือมองไม่เห็น
  */
 object Sweep {
-    enum class SKind(val th: String, val tag: String) { CAMERA("กล้องแอบถ่าย", "กล้อง?"), LISTEN("อุปกรณ์ดักฟัง", "ดักฟัง?") }
+    enum class SKind(val th: String, val tag: String) { CAMERA("กล้องแอบถ่าย", "กล้อง?"), LISTEN("อุปกรณ์ดักฟัง", "ดักฟัง?"), WATCH("นาฬิกา / สายรัดข้อมือ", "นาฬิกา") }
 
     data class Suspect(
         val id: String, val kind: SKind, val band: Band, val name: String,
@@ -69,6 +69,10 @@ object Sweep {
             } else {
                 val named = s.name.isNotBlank() && s.name != s.cat
                 when {
+                    SigClass.of(s, reg, emptyList()).cat == SigCat.WATCH -> out += Suspect(
+                        s.id, SKind.WATCH, s.band, if (named) "นาฬิกา “${s.name}”" else "นาฬิกา / สายรัดข้อมือ",
+                        "นาฬิกา/สายรัดข้อมือ · สัญญาณ$st · เลือกเพื่อตามล่า", s.level, s.firstSeen,
+                    )
                     named && recName.containsMatchIn(up) -> out += Suspect(
                         s.id, SKind.LISTEN, s.band, "BLE “${s.name}”",
                         "ชื่อเข้าข่ายเครื่องบันทึกเสียง · สัญญาณ$st", s.level, s.firstSeen,

@@ -11,6 +11,7 @@ enum class SigCat(val th: String) {
     CAMERA("กล้อง / IoT"),
     TRACKER("แท็กติดตาม"),
     PERSONAL("อุปกรณ์ส่วนตัว"),
+    WATCH("นาฬิกา / สายรัดข้อมือ"),
     AP("จุดกระจาย Wi‑Fi / เราเตอร์"),
     CELL("เสาสัญญาณมือถือ"),
     UNKNOWN("ไม่ทราบประเภท"),
@@ -27,6 +28,8 @@ data class SigView(
 object SigClass {
     private val personalBle = Regex("หูฟัง|สุขภาพ|นาฬิกา|Apple|Samsung|Google|Windows|มือถือ|Xiaomi|Huawei|Fitbit|Garmin|Sony|Bose|JBL", RegexOption.IGNORE_CASE)
     private val personalName = Regex("BUDS|AIRPODS|WATCH|BAND|IPHONE|GALAXY|PHONE|JBL|SONY|WH-|WF-|FREEBUDS|REDMI|OPPO|VIVO|PIXEL|POCO|REALME|ANDROIDAP|HUAWEI")
+    // V7.8: แยกนาฬิกา/สายรัดข้อมือออกจาก BLE ทั่วไป
+    private val watchName = Regex("WATCH|GARMIN|AMAZFIT|FITBIT|WEAR ?OS|MI ?BAND|SMART ?BAND|GALAXY ?FIT|HONOR ?BAND|HUAWEI ?BAND|FENIX|FORERUNNER|VIVOACTIVE|INSTINCT|VENU|VERSA|INSPIRE ?[0-9]|CHARGE ?[0-9]|GEAR ?S|GT ?[0-9]|TICWATCH|COLMI|HAYLOU|ZEPP|POLAR|SUUNTO|WHOOP", RegexOption.IGNORE_CASE)
 
     fun mac(id: String): String = id.substringAfter('-').uppercase()
 
@@ -44,6 +47,7 @@ object SigClass {
             s.cat.contains("กล้อง") || s.cat.contains("IoT") -> SigCat.CAMERA to "กลาง"
             wifi && personalName.containsMatchIn(up) -> SigCat.PERSONAL to "กลาง"
             wifi -> SigCat.AP to (if (s.vendor != null) "สูง" else "กลาง")
+            s.band == Band.BLE && (watchName.containsMatchIn(up) || s.cat.contains("นาฬิกา")) -> SigCat.WATCH to "ต่ำ"
             s.band == Band.BLE && (personalBle.containsMatchIn(s.cat) || personalName.containsMatchIn(up)) -> SigCat.PERSONAL to "กลาง"
             s.band == Band.BLE && s.randomMac -> SigCat.PERSONAL to "ต่ำ"
             else -> SigCat.UNKNOWN to "ต่ำ"
@@ -59,6 +63,7 @@ object SigClass {
             cat == SigCat.TRACKER -> Level.INFO to "แท็กที่ผ่านไปมา ยังไม่ได้ตามเรามา"
             cat == SigCat.CAMERA -> Level.INFO to "อุปกรณ์ IoT ทั่วไป ยังไม่เข้าเกณฑ์ต้องสงสัย"
             cat == SigCat.PERSONAL -> Level.INFO to "อุปกรณ์ส่วนตัวทั่วไป"
+            cat == SigCat.WATCH -> Level.INFO to "นาฬิกา/สายรัดข้อมือ อุปกรณ์ส่วนตัว"
             cat == SigCat.AP -> Level.INFO to "จุดกระจาย Wi‑Fi ทั่วไป"
             cat == SigCat.CELL -> Level.INFO to "เสาสัญญาณมือถือของผู้ให้บริการ"
             else -> Level.INFO to "ยังระบุประเภทไม่ได้ — ไม่มีพฤติกรรมผิดปกติ"
@@ -83,7 +88,7 @@ object Privacy {
     /** ชื่อ Wi‑Fi/อุปกรณ์ที่อาจมีชื่อคน → เหลือคำนำหน้า 3 ตัว + … */
     fun name(n: String, cat: SigCat?): String {
         if (n.isBlank() || n.startsWith("(")) return n
-        val p = cat == SigCat.PERSONAL || personal.containsMatchIn(n)
+        val p = cat == SigCat.PERSONAL || cat == SigCat.WATCH || personal.containsMatchIn(n)
         return if (p) n.take(3).trimEnd() + "…" else n
     }
 }

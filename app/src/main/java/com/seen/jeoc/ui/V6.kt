@@ -927,7 +927,7 @@ fun SweepScreen() {
                         .clickable { if (active) Sweep.select(s.id) else if (running) Sweep.start(s.id) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconTile(if (s.kind == Sweep.SKind.CAMERA) Ico.cam else Ico.mic, pal.suspect, if (pal.dark) pal.bg else Color.White, 42.dp, 23.dp)
+                    IconTile(when (s.kind) { Sweep.SKind.CAMERA -> Ico.cam; Sweep.SKind.WATCH -> Ico.watch; else -> Ico.mic }, pal.suspect, if (pal.dark) pal.bg else Color.White, 42.dp, 23.dp)
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
                         Text(s.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1860,6 +1860,7 @@ fun groupIcon(g: RGroup): ImageVector = when (g) {
     RGroup.CAMERA -> Ico.cam
     RGroup.WIFI -> Ico.wifi
     RGroup.BLE -> Ico.bt
+    RGroup.WATCH -> Ico.watch
     RGroup.CELL -> Ico.radar
     RGroup.AIR -> Ico.plane
     RGroup.UNKNOWN -> Ico.list

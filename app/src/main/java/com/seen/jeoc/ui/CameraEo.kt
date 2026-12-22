@@ -75,8 +75,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.seen.jeoc.Band
 import com.seen.jeoc.GeoStore
+import com.seen.jeoc.Hub
 import com.seen.jeoc.Mgrs
+import com.seen.jeoc.Sky
+import androidx.compose.ui.graphics.nativeCanvas
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -142,6 +146,17 @@ fun CameraEoScreen() {
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
     var pvRef by remember { mutableStateOf<PreviewView?>(null) }
     var showPrivacy by remember { mutableStateOf(true) }
+    // V7.8: AR ซ้อนดาวเทียม/คลื่น ในกล้อง
+    val gnssSats by Sky.gnss.collectAsState()
+    val leoSats by Sky.leo.collectAsState()
+    var arOn by remember { mutableStateOf(false) }
+    var arSat by remember { mutableStateOf(true) }
+    var arGnss by remember { mutableStateOf(true) }
+    var arWave by remember { mutableStateOf(false) }
+    var waveMarks by remember { mutableStateOf<List<WaveMark>>(emptyList()) }
+    DisposableEffect(granted) { if (granted) Sky.start(ctx); onDispose { Sky.stop() } }
+    LaunchedEffect(arOn) { while (arOn) { Sky.refreshLeo(); delay(2000) } }
+    LaunchedEffect(arOn, arWave) { while (arOn && arWave) { waveMarks = computeWaveMarks(); delay(2500) } }
     LaunchedEffect(Unit) { delay(5000); showPrivacy = false }
 
     val imageAnalysis = remember {
@@ -258,6 +273,34 @@ fun CameraEoScreen() {
             drawCircle(GOLD, 2.dp.toPx(), center = Offset(cx, cy))
         }
 
+        // V7.8: ชั้นซ้อน AR — ดาวเทียม/GNSS/คลื่น ตามทิศที่กล้องส่อง
+        if (arOn) Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height; val cx = w / 2f; val cy = h / 2f
+            val hfov = 62f; val vfov = 48f
+            fun norm(d: Float): Float { var x = d; while (x > 180f) x -= 360f; while (x < -180f) x += 360f; return x }
+            val paintTxt = android.graphics.Paint().apply { textSize = 26f; isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER }
+            fun place(objAz: Float, objEl: Float, color: Color, label: String, sat: Boolean) {
+                val dAz = norm(objAz - az); val dEl = objEl - el
+                if (kotlin.math.abs(dAz) > hfov * 0.62f || kotlin.math.abs(dEl) > vfov * 0.62f) return
+                val x = cx + (dAz / (hfov / 2f)) * (w / 2f)
+                val y = cy - (dEl / (vfov / 2f)) * (h / 2f)
+                if (sat) {
+                    drawCircle(color, 11f, Offset(x, y))
+                    drawCircle(Color.White.copy(alpha = 0.6f), 11f, Offset(x, y), style = Stroke(2f))
+                    drawLine(color.copy(alpha = 0.5f), Offset(x - 18f, y), Offset(x - 11f, y), 3f)
+                    drawLine(color.copy(alpha = 0.5f), Offset(x + 11f, y), Offset(x + 18f, y), 3f)
+                } else {
+                    drawCircle(color, 9f, Offset(x, y))
+                }
+                paintTxt.color = android.graphics.Color.argb(230, (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
+                drawContext.canvas.nativeCanvas.drawText(label, x, y - 18f, paintTxt)
+            }
+            val gold = Color(0xFFE9C46A); val blue = Color(0xFF4FA3FF); val green = Color(0xFF7FE0A3)
+            if (arSat) leoSats.forEach { place(it.az, it.el, gold, it.name, true) }
+            if (arGnss) gnssSats.forEach { place(it.az, it.el, blue, it.name, true) }
+            if (arWave) waveMarks.forEach { place(it.az, 0f, green, it.name, false) }
+        }
+
         // แถบเทเลเมทรีแนวนอน (บนสุด) — กะทัดรัด สบายตา
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = 54.dp, start = 10.dp, end = 10.dp)) {
             Row(
@@ -289,6 +332,17 @@ fun CameraEoScreen() {
                     Text("สังเกตอากาศยาน — ไม่ถ่ายบุคคล (ระเบียบหน่วย)", color = Color(0xFFE6D9B6), fontSize = 10.sp)
                 }
             }
+            // V7.8: ปุ่มเปิด/ปิด AR + เลือกชั้น
+            Spacer(Modifier.size(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ArChip("AR", arOn, GOLD) { arOn = !arOn; if (arOn) Sky.refreshLeo() }
+                if (arOn) {
+                    ArChip("ดาวเทียม", arSat, Color(0xFFE9C46A)) { arSat = !arSat }
+                    ArChip("GNSS", arGnss, Color(0xFF4FA3FF)) { arGnss = !arGnss }
+                    ArChip("คลื่น Wi-Fi", arWave, Color(0xFF7FE0A3)) { arWave = !arWave }
+                }
+            }
+            if (arOn) Text("ยกมือถือส่องฟ้า → เห็นดาวเทียม/GNSS ตรงตำแหน่งจริง · คลื่น Wi-Fi = ทิศโดยประมาณ", color = Color(0xFF9FB0C2), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
         }
 
         // ปุ่มถ่าย + สวิตช์โหมด ล่างกลาง (ใกล้ชัตเตอร์)
@@ -426,4 +480,46 @@ private fun yToColor(p: ImageProxy, lut: IntArray): Bitmap? {
         bmp = Bitmap.createBitmap(bmp, 0, 0, w, h, mtx, false)
     }
     return bmp
+}
+
+/* ============================================================ V7.8 AR ช่วยเหลือ */
+
+data class WaveMark(val name: String, val az: Float)
+
+/** ทิศของอุปกรณ์ Wi-Fi จากจุดที่เคยพบ (โดยประมาณ) — สำหรับซ้อน AR */
+private fun computeWaveMarks(): List<WaveMark> {
+    val me = GeoStore.me.value ?: return emptyList()
+    val sigs = Hub.signals.value
+    val out = ArrayList<Pair<WaveMark, Float>>()
+    for (id in GeoStore.sampledIds()) {
+        val s = sigs[id] ?: continue
+        if (s.band != Band.WIFI24 && s.band != Band.WIFI5 && s.band != Band.WIFI6) continue
+        val samp = GeoStore.samplesOf(id).lastOrNull() ?: continue
+        if (GeoStore.dist(me.lat, me.lon, samp.lat, samp.lon) < 3.0) continue
+        val br = bearingTo(me.lat, me.lon, samp.lat, samp.lon)
+        val name = if (s.name.isBlank() || s.name == "(ซ่อนชื่อ)") "Wi-Fi" else s.name.take(12)
+        out += WaveMark(name, br) to s.level
+    }
+    return out.sortedByDescending { it.second }.take(8).map { it.first }
+}
+
+private fun bearingTo(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Float {
+    val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2); val dl = Math.toRadians(lon2 - lon1)
+    val y = kotlin.math.sin(dl) * kotlin.math.cos(p2)
+    val x = kotlin.math.cos(p1) * kotlin.math.sin(p2) - kotlin.math.sin(p1) * kotlin.math.cos(p2) * kotlin.math.cos(dl)
+    return ((Math.toDegrees(kotlin.math.atan2(y, x)) + 360.0) % 360.0).toFloat()
+}
+
+@androidx.compose.runtime.Composable
+private fun ArChip(text: String, on: Boolean, color: Color, onClick: () -> Unit) {
+    Text(
+        text, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+        color = if (on) Color(0xFF0C0F15) else Color(0xFFCBD2DC),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (on) color else Color(0x660C0F15))
+            .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 11.dp, vertical = 5.dp),
+    )
 }
