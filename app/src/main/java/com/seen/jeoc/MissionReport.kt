@@ -21,6 +21,8 @@ data class MissionOpts(
     val assess: Boolean = true,
     val actions: Boolean = true,
     val conclusion: Boolean = true,
+    /** V7.6: หนทางการปฏิบัติ (COA) — ข้อเสนอแนวทางปฏิบัติ */
+    val coa: Boolean = true,
     val conv: Boolean = false,
     /** ซ่อนพิกัด lat/lon (V6.1 ค่าเริ่มต้น: ใส่พิกัด) */
     val hideLoc: Boolean = false,
@@ -170,6 +172,60 @@ object MissionReport {
         sb.append(if (Findings.list.value.any { it.level == Level.ALERT }) " และต้องติดตามใกล้ชิด" else "และควบคุมได้")
         sb.append(" หน่วยยังคงเฝ้าระวังต่อเนื่อง")
         return sb.toString()
+    }
+
+    /**
+     * V7.6 — หนทางการปฏิบัติ (COA) แบบออฟไลน์ ตามหลักนิยม (ระดับประเภท)
+     * ใช้ได้ทันทีไม่ต้องมีเน็ต · เน้นตั้งรับ/เฝ้า/รายงาน · ไม่ระบุค่ากวน/ตัดสัญญาณ
+     */
+    fun coaAuto(): List<String> {
+        val fs = sessionFindings()
+        val out = mutableListOf<String>()
+        val drones = fs.filter { it.type == FType.DRONE }
+        val confirmed = drones.any { it.type == FType.DRONE && (it.sources.any { s -> s.kind == SrcKind.RID } || Review.confirmed(it.id)) }
+        val soundOnly = drones.isNotEmpty() && !drones.any { d -> d.sources.any { it.kind == SrcKind.WIFI || it.kind == SrcKind.BLE || it.kind == SrcKind.RID } }
+        val area = listOf("พื้นที่ชุมชน", "ที่ตั้งหน่วย", "แนวชายแดน").getOrElse(Prefs.areaMode) { "ที่ตั้งหน่วย" }
+
+        when {
+            confirmed -> {
+                out += "ยืนยันพบโดรนแล้ว — แจ้งผู้บังคับบัญชาและศูนย์ควบคุมทันที ขอการตัดสินใจตามกฎการปะทะ (ROE)"
+                out += "ถ้าได้รับอนุมัติตอบโต้: ส่งต่อให้ชุด C-UAS ที่ได้รับอนุญาตดำเนินการ (แอปนี้ไม่กวน/ไม่ตัดสัญญาณ)"
+                out += "ระหว่างรอ: หาทิศ/จุดด้วยไกเกอร์+กล้อง EO บันทึกหลักฐาน และกำบัง/กระจายกำลังพลตามความเหมาะสม"
+            }
+            soundOnly -> {
+                out += "ยังเป็นเพียงเสียงคล้ายโดรน (ยังไม่ยืนยัน) — ห้ามสรุปเป็นเหตุจริง ให้ยืนยันด้วยตา/เซนเซอร์อื่นก่อน"
+                out += "เพิ่มจุดสังเกต/หมุนหาทิศ และตัดเสียงเครื่องยนต์/เครื่องจักรในพื้นที่ออกก่อน"
+            }
+            drones.isNotEmpty() -> {
+                out += "พบสัญญาณลักษณะโดรน (ยังไม่ยืนยัน) — กดยืนยันเมื่อเห็นตัว/มีหลักฐานพอ แล้วจึงรายงาน"
+                out += "เฝ้าติดตามทิศทาง/ความแรง และเตรียมเส้นทางอพยพ/กำบังไว้ล่วงหน้า"
+            }
+            else -> out += "ยังไม่พบภัยชัดเจน — คงเฝ้าระวังต่อเนื่อง สแกน 10–15 นาที และเปลี่ยนจุด 3 จุด"
+        }
+        if (fs.any { it.type == FType.INTERFERENCE }) out += "พบคลื่นรบกวน — ตรวจพิกัด/เวลาด้วยวิธีสำรอง และบันทึกช่วงเวลาที่รบกวนไว้เป็นหลักฐาน"
+        if (fs.any { it.type == FType.GNSS }) out += "GNSS ผิดปกติ — ใช้แผนที่/เข็มทิศประกอบ อย่าพึ่ง GPS อย่างเดียว"
+        if (fs.any { it.type == FType.EAVESDROP }) out += "มีอุปกรณ์ต้องสงสัย (ดักฟัง/กล้อง) — ใช้โหมดตามล่าหาอุปกรณ์เดินตรวจ และตรวจซ้ำด้วยเครื่องเฉพาะ"
+        if (area == "พื้นที่ชุมชน") out += "อยู่ในชุมชน — เลี่ยงมาตรการที่กระทบพลเรือน/ฝ่ายเรา เน้นเฝ้า-รายงาน-อพยพ"
+        out += "ก่อนเสนอตอบโต้ ตรวจ: ยืนยันตัวเป้า · มีอำนาจอนุมัติ/ROE · ผลกระทบข้างเคียง · ทางเลือกไม่ตอบโต้"
+        return out.take(8)
+    }
+
+    /** V7.6 — สรุปสถานการณ์แบบ "ปิดบัง" สำหรับส่งให้ AI ออนไลน์ (ไม่มี MAC/พิกัด/ชื่อ/SSID) */
+    fun coaBrief(): String {
+        val fs = sessionFindings()
+        val by = fs.groupBy { it.type }
+        val span = dur(System.currentTimeMillis() - Hub.sessionStart.value)
+        val area = listOf("พื้นที่ชุมชน", "ที่ตั้งหน่วย", "แนวชายแดน").getOrElse(Prefs.areaMode) { "ที่ตั้งหน่วย" }
+        val drones = by[FType.DRONE].orEmpty()
+        val confirmed = drones.any { it.sources.any { s -> s.kind == SrcKind.RID } || Review.confirmed(it.id) }
+        return buildString {
+            appendLine("บริบท: $area · ระยะเฝ้าระวัง $span · ระดับรวม ${maxLevel().th}")
+            appendLine("โดรน: ${drones.size} รายการ (ยืนยัน: ${if (confirmed) "มี" else "ยังไม่ยืนยัน"})")
+            appendLine("คลื่นรบกวน: ${by[FType.INTERFERENCE].orEmpty().size} · GNSS ผิดปกติ: ${by[FType.GNSS].orEmpty().size}")
+            appendLine("ต้องสงสัยดักฟัง/กล้อง: ${by[FType.EAVESDROP].orEmpty().size} · อุปกรณ์ติดตาม: ${by[FType.TRACKER].orEmpty().size}")
+            appendLine("อากาศยาน: ${by[FType.AIRCRAFT].orEmpty().size} · สัญญาณใหม่: ${by[FType.NEWSIG].orEmpty().size}")
+            append("(ข้อมูลปิดบัง: ไม่มี MAC/พิกัด/ชื่อ/SSID)")
+        }
     }
 
     // ------------------------------------------------------------ รายงานด่วน
@@ -355,6 +411,7 @@ object MissionReport {
     fun buildPdf(
         ctx: Context, o: MissionOpts, reporter: String, place: String, mission: String,
         bluf: List<String>, assess: List<String>, actions: List<String>, conclusion: String,
+        coa: List<String> = emptyList(),
     ): File {
         val W = 595f; val H = 842f; val M = 45f; val CW = W - 2 * M
         val doc = PdfDocument()
@@ -531,6 +588,25 @@ object MissionReport {
         doc.finishPage(page)
 
         var pageNo = 2
+        // ---------- V7.6: หนทางการปฏิบัติ (COA) — หน้าแยก ----------
+        val coaList = coa.filter { it.isNotBlank() }.ifEmpty { if (o.coa) coaAuto() else emptyList() }
+        if (o.coa && coaList.isNotEmpty()) {
+            val p2 = doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), pageNo++).create())
+            val c2 = p2.canvas
+            c2.drawRect(0f, 0f, seg, 5f, fill(RED)); c2.drawRect(seg, 0f, 2 * seg, 5f, fill(NAVY)); c2.drawRect(2 * seg, 0f, W, 5f, fill(SKY))
+            var yy = 40f
+            c2.drawText("หนทางการปฏิบัติ (ข้อเสนอ)", M, yy, paint(15f, true, NAVY)); yy += 16
+            val warn = lay("ข้อเสนอระดับหลักนิยมเพื่อประกอบการตัดสินใจของผู้บังคับบัญชา · แอปรับสัญญาณอย่างเดียว ไม่กวน/ไม่ตัดสัญญาณ · การตอบโต้จริงเป็นของชุด C-UAS ที่ได้รับอนุมัติภายใต้ ROE", paint(9f, color = GREY), CW)
+            c2.draw(warn, M, yy); yy += warn.height + 8
+            c2.drawRect(M, yy, M + 90, yy + 1.5f, fill(GOLD)); yy += 10
+            val body = lay(bullets(coaList), paint(11f), CW)
+            c2.draw(body, M, yy); yy += body.height + 14
+            val chk = lay(bullets(listOf("ยืนยันตัวเป้า (positive ID)", "มีอำนาจอนุมัติ / กฎการปะทะ (ROE)", "ประเมินผลกระทบข้างเคียง", "พิจารณาทางเลือก “ไม่ตอบโต้”")), paint(10.5f), CW - 24)
+            c2.drawRoundRect(RectF(M, yy, W - M, yy + chk.height + 36), 7f, 7f, stroke(LINE, 1f))
+            c2.drawText("ก่อนเสนอตอบโต้ — ตรวจ 4 ข้อ", M + 12, yy + 18, paint(11f, true))
+            c2.draw(chk, M + 12, yy + 26)
+            doc.finishPage(p2)
+        }
         if (o.details) pageNo = detailPages(doc, o, pageNo)
 
         // ---------- ภาคผนวก: สิ่งที่เจอทั้งหมด (V6.1) ----------

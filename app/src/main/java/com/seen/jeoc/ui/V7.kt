@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val GREEN = Color(0xFF7FE0A3)
+private val GOLDC = Color(0xFFE9C46A)
 
 /* ============================================================ แนวทางตอบโต้ (ตั้งรับ · ช่วยตัดสินใจ) */
 
@@ -267,5 +268,62 @@ private fun AddonRow(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
             status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColor,
             modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(statusColor.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp),
         )
+    }
+}
+
+/* ============================================================ มีอะไรใหม่ (What's New) */
+
+@Composable
+fun WhatsNewScreen() {
+    val pal = LocalPal.current
+    val rels = com.seen.jeoc.WhatsNew.releases
+    val upcoming = com.seen.jeoc.WhatsNew.upcoming
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Text("มีอะไรใหม่", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.padding(top = 8.dp))
+        Text("สิ่งที่เพิ่ม/แก้ในแต่ละเวอร์ชัน · อัปเดตทุกครั้งที่ออกรุ่นใหม่", fontSize = 11.5.sp, color = pal.dim, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+
+        // เวอร์ชันล่าสุด — เน้น
+        rels.firstOrNull()?.let { r ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(GOLDC.copy(alpha = 0.10f)).border(1.5.dp, GOLDC.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("เวอร์ชันล่าสุด", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GOLDC)
+                    Spacer(Modifier.weight(1f))
+                    Text(r.ver, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.bg, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(GOLDC).padding(horizontal = 9.dp, vertical = 3.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                r.items.forEach { WnBullet(it, GOLDC, pal.text) }
+            }
+        }
+
+        Text("กำลังจะมา (รุ่นหน้า)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.card).border(1.dp, pal.border, RoundedCornerShape(14.dp)).padding(12.dp),
+        ) { upcoming.forEach { WnBullet(it, pal.accent, pal.dim) } }
+
+        Text("ประวัติเวอร์ชัน", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        rels.drop(1).forEach { r ->
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(pal.card).border(1.dp, pal.border, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.ver, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+                    Spacer(Modifier.width(8.dp))
+                    Text(r.date, fontSize = 10.5.sp, color = pal.muted)
+                }
+                Spacer(Modifier.height(6.dp))
+                r.items.forEach { WnBullet(it, pal.accent, pal.text) }
+            }
+        }
+        Text("SEEN.JEOC · รับสัญญาณอย่างเดียว ไม่ส่งคลื่นรบกวน", fontSize = 11.sp, color = pal.muted, modifier = Modifier.padding(vertical = 14.dp))
+    }
+}
+
+@Composable
+private fun WnBullet(text: String, dot: Color, textColor: Color) {
+    Row(Modifier.padding(vertical = 3.dp)) {
+        Box(Modifier.padding(top = 6.dp, end = 8.dp).size(6.dp).clip(RoundedCornerShape(3.dp)).background(dot))
+        Text(text, fontSize = 13.sp, color = textColor, lineHeight = 19.sp)
     }
 }

@@ -256,6 +256,12 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
     val pal = LocalPal.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var more by rememberSaveable { mutableStateOf("") }
+    // V7.6: เด้ง "มีอะไรใหม่" ครั้งแรกหลังอัปเดตเวอร์ชัน
+    var whatsNew by remember { mutableStateOf(Prefs.lastWhatsNew != com.seen.jeoc.WhatsNew.latest) }
+    if (whatsNew) WhatsNewDialog(
+        onDismiss = { Prefs.lastWhatsNew = com.seen.jeoc.WhatsNew.latest; whatsNew = false },
+        onOpen = { Prefs.lastWhatsNew = com.seen.jeoc.WhatsNew.latest; whatsNew = false; more = "whatsnew"; tab = 5 },
+    )
     var talk by rememberSaveable { mutableStateOf("") }
     var detectSub by rememberSaveable { mutableIntStateOf(0) }
     var findingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1239,6 +1245,7 @@ private fun Badge(t: String, c: Color) {
 fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: () -> Unit) {
     val pal = LocalPal.current
     val items = listOf(
+        Triple("whatsnew", "มีอะไรใหม่", "สิ่งที่เพิ่ม/แก้ในแต่ละเวอร์ชัน · สิ่งที่กำลังจะมา"),
         Triple("report", "รายงาน", "ด่วน · สรุปภารกิจ A4 · เหตุการณ์"),
         Triple("response", "แนวทางตอบโต้ (ตั้งรับ)", "เจอโดรน → ช่วยตัดสินใจ · รับอย่างเดียว ไม่กดกวน"),
         Triple("translate", "แปลภาษา", "คุยต่อหน้า · กล่องลอย · วลี (ยังปรับปรุงอยู่)"),
@@ -1253,13 +1260,14 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("addons", "อุปกรณ์เสริม & ส่วนเสริม", "Plugin ซอฟต์แวร์ + ฮาร์ดแวร์ที่ต่อเพิ่มได้"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val badges = mapOf("response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
-    val icons = mapOf("response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("whatsnew" to APP_VERSION, "response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
+    val icons = mapOf("whatsnew" to Ico.list, "response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
             Box(Modifier.weight(1f)) {
                 when (sub) {
+                    "whatsnew" -> WhatsNewScreen()
                     "report" -> ReportV6(reportPick)
                     "response" -> ResponseGuideScreen()
                     "camera" -> CameraEoScreen()
@@ -1402,6 +1410,9 @@ private fun MissionPanel(onQuick: () -> Unit) {
     var assess by rememberSaveable { mutableStateOf(MissionReport.assessAuto().joinToString("\n")) }
     var actions by rememberSaveable { mutableStateOf(MissionReport.actionsAuto().joinToString("\n")) }
     var concl by rememberSaveable { mutableStateOf(MissionReport.conclusionAuto()) }
+    var coa by rememberSaveable { mutableStateOf(MissionReport.coaAuto().joinToString("\n")) }
+    var coaBusy by remember { mutableStateOf(false) }
+    var coaMsg by remember { mutableStateOf<String?>(null) }
     var o by remember { mutableStateOf(MissionOpts(bystanderMac = Prefs.bystanderMac)) }
     var cls by rememberSaveable { mutableStateOf(Prefs.classification) }
     var busy by remember { mutableStateOf(false) }
@@ -1412,6 +1423,7 @@ private fun MissionPanel(onQuick: () -> Unit) {
     fun regen() {
         bluf = MissionReport.blufAuto().joinToString("\n"); assess = MissionReport.assessAuto().joinToString("\n")
         actions = MissionReport.actionsAuto().joinToString("\n"); concl = MissionReport.conclusionAuto()
+        coa = MissionReport.coaAuto().joinToString("\n")
     }
     val lvl = MissionReport.maxLevel()
     Column(Modifier.fillMaxSize().verticalScrollV6().padding(horizontal = 16.dp)) {
@@ -1453,6 +1465,7 @@ private fun MissionPanel(onQuick: () -> Unit) {
             SecChip("รายละเอียดแยกกลุ่ม", o.details) { o = o.copy(details = it) }
             SecChip("การประเมิน", o.assess) { o = o.copy(assess = it) }
             SecChip("การปฏิบัติแล้ว", o.actions) { o = o.copy(actions = it) }
+            SecChip("หนทางการปฏิบัติ (COA)", o.coa) { o = o.copy(coa = it) }
             SecChip("สรุป", o.conclusion) { o = o.copy(conclusion = it) }
             SecChip("บทสนทนาแปลภาษา", o.conv) { o = o.copy(conv = it) }
             SecChip("ภาคผนวก: สิ่งที่เจอทั้งหมด", o.appendix) { o = o.copy(appendix = it) }
@@ -1462,6 +1475,32 @@ private fun MissionPanel(onQuick: () -> Unit) {
         val ts = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 20.sp, color = pal.text)
         if (o.assess) OutlinedTextField(assess, { assess = it }, label = { Text("การประเมิน (บรรทัดละข้อ)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textStyle = ts)
         if (o.actions) OutlinedTextField(actions, { actions = it }, label = { Text("การปฏิบัติที่ดำเนินการแล้ว (บรรทัดละข้อ)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textStyle = ts)
+        if (o.coa) {
+            OutlinedTextField(coa, { coa = it }, label = { Text("หนทางการปฏิบัติ — COA (บรรทัดละข้อ)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textStyle = ts)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("ร่างอัตโนมัติใหม่", fontSize = 11.5.sp, color = pal.accent, modifier = Modifier.clickable { coa = MissionReport.coaAuto().joinToString("\n"); coaMsg = null })
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (coaBusy) "กำลังวิเคราะห์…" else "✦ ให้ AI ช่วยวิเคราะห์ (ออนไลน์)",
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (coaBusy) pal.dim else pal.accent,
+                    modifier = Modifier.clickable(enabled = !coaBusy) {
+                        if (!Ai.hasKey()) { coaMsg = "ยังไม่ได้ใส่ API key — ไปที่ ตั้งค่า > ผู้ช่วย AI ก่อน (ถ้าไม่ใส่ ใช้ร่างออฟไลน์ได้ตามปกติ)"; return@clickable }
+                        coaBusy = true; coaMsg = null
+                        scope.launch {
+                            val r = runCatching {
+                                val brief = MissionReport.coaBrief()
+                                Ai.complete(Ai.COA_SYSTEM, listOf("user" to ("สรุปสถานการณ์ (ปิดบัง):\n$brief\n\nช่วยร่างหนทางการปฏิบัติเชิงตั้งรับ 3–6 ข้อ")), maxTokens = 800)
+                            }
+                            coaBusy = false
+                            r.onSuccess { coa = it.trim(); coaMsg = "วิเคราะห์ออนไลน์เสร็จ — ตรวจทานก่อนใช้" }
+                                .onFailure { coaMsg = "เรียก AI ไม่สำเร็จ: ${it.message} · ใช้ร่างออฟไลน์ต่อได้" }
+                        }
+                    },
+                )
+            }
+            Text("ออนไลน์จะส่งเฉพาะ \"สรุปแบบปิดบัง\" (จำนวน/ชนิด/ระดับ) — ไม่มี MAC/พิกัด/ชื่อ/SSID", fontSize = 10.5.sp, color = pal.dim, modifier = Modifier.padding(top = 4.dp))
+            coaMsg?.let { Text(it, fontSize = 11.sp, color = pal.accent, modifier = Modifier.padding(top = 4.dp)) }
+        }
         if (o.conclusion) OutlinedTextField(concl, { concl = it }, label = { Text("สรุป") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textStyle = ts)
         Pane(Modifier.padding(top = 12.dp), bg = pal.card, pad = 12.dp) {
             Column {
@@ -1496,6 +1535,7 @@ private fun MissionPanel(onQuick: () -> Unit) {
                                 assess.lines().map { it.trim().trimStart('•', '-', ' ') }.filter { it.isNotBlank() },
                                 actions.lines().map { it.trim().trimStart('•', '-', ' ') }.filter { it.isNotBlank() },
                                 concl,
+                                coa.lines().map { it.trim().trimStart('•', '-', ' ') }.filter { it.isNotBlank() },
                             )
                         }
                     }
@@ -2005,4 +2045,23 @@ fun ReviewPanel() {
             }
         }
     }
+}
+
+/* ================================================================ V7.6 What's New popup */
+
+@Composable
+private fun WhatsNewDialog(onDismiss: () -> Unit, onOpen: () -> Unit) {
+    val pal = LocalPal.current
+    val r = com.seen.jeoc.WhatsNew.releases.firstOrNull() ?: return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("มีอะไรใหม่ใน ${r.ver}") },
+        text = {
+            Column {
+                r.items.forEach { Text("•  $it", fontSize = 13.sp, color = pal.text, lineHeight = 20.sp, modifier = Modifier.padding(bottom = 4.dp)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onOpen) { Text("ดูทั้งหมด") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("ปิด") } },
+    )
 }

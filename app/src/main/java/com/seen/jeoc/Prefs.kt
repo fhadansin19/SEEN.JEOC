@@ -100,4 +100,7 @@ object Prefs {
     var areaMode: Int get() = int("areaMode", 1); set(v) = put("areaMode", v)
     /** V6.4 เวลาสแกนเป้าหมาย (นาที) */
     var targetMin: Int get() = int("targetMin", 15); set(v) = put("targetMin", v)
+
+    /** V7.6 เวอร์ชันล่าสุดที่ผู้ใช้เห็นหน้า "มีอะไรใหม่" แล้ว (ว่าง = ยังไม่เคยเห็น) */
+    var lastWhatsNew: String get() = str("lastWhatsNew", ""); set(v) = put("lastWhatsNew", v.trim())
 }
