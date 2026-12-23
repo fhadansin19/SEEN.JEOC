@@ -38,7 +38,8 @@ SETTINGS_FILE = os.path.join(DATA, "settings.json")
 store = E.Store()
 DEFAULTS = {"mission": "ภารกิจ-01", "place": "", "unit": "สวฝ.ยก.ทหาร", "reporter": "จ.อ.สมศักดิ์ หมีน้ำเงิน",
             "position": "เสมียน สวฝ.ยก.ทหาร", "classification": "", "mode": 1, "target": 15,
-            "hide_mac": True, "mic": True}
+            "hide_mac": True, "mic": True,
+            "sig_drone_names": "", "sig_drone_ouis": "", "sig_not_drone": ""}   # คลังลายเซ็นสัญญาณ (ผู้ใช้แก้ไขได้)
 
 
 def load_settings() -> dict:
@@ -50,6 +51,15 @@ def load_settings() -> dict:
 
 
 settings = load_settings()
+
+
+def push_signatures():
+    """ส่งคลังลายเซ็นจากการตั้งค่าเข้า engine"""
+    E.set_signatures(settings.get("sig_drone_names", ""), settings.get("sig_drone_ouis", ""),
+                     settings.get("sig_not_drone", ""))
+
+
+push_signatures()
 
 
 def save_settings():
@@ -356,7 +366,7 @@ def report_html() -> str:
     loc = store.loc
     mg = E.mgrs(loc["lat"], loc["lon"]) if loc else None
     groups = store.groups(session=True)
-    fs = sorted([f for f in store.log.values() if f["level"] > E.INFO], key=lambda f: (-f["level"], f["first"]))
+    fs = [f for f in store.log.values() if f["level"] > E.INFO]
     dur = int(((now if store.running else (max([f["last"] for f in store.log.values()] + [store.start]))) - store.start) // 60) if store.start else 0
     mode = ["พื้นที่ชุมชน", "ที่ตั้งหน่วย", "แนวชายแดน"][int(s.get("mode", 1))]
     lvl_css = {3: "l3", 2: "l2", 1: "l1", 0: "l0"}
@@ -369,17 +379,27 @@ def report_html() -> str:
 
     rows_t = "".join(grow(g) for g in groups if g["threat"])
     rows_e = "".join(grow(g) for g in groups if not g["threat"])
-    frows = ""
-    for f in fs:
+    def frow(f):
         st = {"ok": "ยืนยันแล้ว (เจ้าหน้าที่)", "no": "ตรวจแล้วไม่ใช่"}.get(store.review.get(f["id"]), "รอตรวจ")
         macs = "<br>".join(esc(m) for m in f["macs"][:3])
         rid = f.get("rid") or {}
         pos = ""
         if rid.get("lat"):
             pos = f'{rid["lat"]:.5f}, {rid["lon"]:.5f}<br>MGRS {esc(E.mgrs(rid["lat"], rid["lon"]))}<br>(Remote ID พิกัดจริง)'
-        frows += (f'<tr><td>{time.strftime("%H:%M", time.localtime(f["first"]))}</td><td><b>{esc(f["title"])}</b><br><span class="mut">{esc(GROUP_SHORT.get(f["group"], ""))}</span></td>'
-                  f'<td><span class="lv {lvl_css[f["level"]]}">{esc(f["level_th"])}</span></td><td>{esc(f["why"])}<br><span class="mut">หลักฐาน: {esc(" + ".join(f["evidence"]))}</span></td>'
-                  f'<td class="mono">{"<br>".join(x for x in (pos, macs) if x) or "—"}</td><td>{esc(st)}</td></tr>')
+        conf = f.get("conf")
+        conf_s = f'<br><span class="mut">ความเชื่อมั่น {conf}%</span>' if conf is not None else ""
+        return (f'<tr><td>{time.strftime("%H:%M", time.localtime(f["first"]))}</td><td><b>{esc(f["title"])}</b><br><span class="mut">{esc(GROUP_SHORT.get(f["group"], ""))}</span></td>'
+                f'<td><span class="lv {lvl_css[f["level"]]}">{esc(f["level_th"])}</span>{conf_s}</td><td>{esc(f["why"])}<br><span class="mut">หลักฐาน: {esc(" + ".join(f["evidence"]))}</span></td>'
+                f'<td class="mono">{"<br>".join(x for x in (pos, macs) if x) or "—"}</td><td>{esc(st)}</td></tr>')
+
+    # จัดกลุ่มสิ่งที่พบตามประเภท (อากาศยาน/โดรน → รบกวน → ติดตาม → กล้อง → ฯลฯ) แล้วเรียงตามความรุนแรง/เวลา
+    frows = ""
+    for bkey, bth, members in E.EVENT_BUCKETS:
+        grp = sorted([f for f in fs if f["group"] in members], key=lambda f: (-f["level"], f["first"]))
+        if not grp:
+            continue
+        frows += f'<tr class="sec"><td colspan="6">{esc(bth)}</td></tr>'
+        frows += "".join(frow(f) for f in grp)
     if not frows:
         frows = '<tr><td colspan="6" class="mut">ไม่พบสิ่งที่ต้องดูระหว่างการสแกน</td></tr>'
     env = ""
@@ -513,6 +533,7 @@ class H(BaseHTTPRequestHandler):
         elif p == "/api/settings":
             settings.update({k: v for k, v in body.items() if k in DEFAULTS})
             save_settings()
+            push_signatures()
             if settings.get("mic") and store.running:
                 mic.start()
             elif not settings.get("mic"):
@@ -611,7 +632,7 @@ def _selftest():
             print("SELFTEST winrt OK")
         except Exception as e:
             raise RuntimeError(f"winrt: {e}")
-    assert len(st["groups"]) == 9 and len(ui) > 5000 and len(rep) > 2000
+    assert len(st["groups"]) == 10 and len(ui) > 5000 and len(rep) > 2000
     print("SELFTEST PASS")
 
 

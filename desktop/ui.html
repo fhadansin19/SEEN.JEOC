@@ -67,6 +67,8 @@ header h1{margin:0;font-size:20px}
 .L3{background:var(--red);color:#fff}.L2{background:rgba(255,138,143,.15);color:var(--warn)}.L1{background:rgba(255,255,255,.14);color:var(--sus)}.L0{background:rgba(74,168,255,.14);color:#A9D3FF}
 .mut{color:var(--muted);font-size:11.5px}
 .mono{font-family:Consolas,monospace}
+.conf{display:flex;align-items:center;gap:9px;margin-top:7px}
+.cbar{flex:1;max-width:170px;height:7px;background:#1d222c;border-radius:4px;overflow:hidden}.cbar i{display:block;height:100%;border-radius:4px;transition:width .3s}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .chip{border:1px solid var(--line);background:var(--panel);color:var(--dim);border-radius:999px;padding:6px 13px;font-size:12.5px}
 .chip.on{background:var(--sky);border-color:var(--sky);color:var(--bg);font-weight:600}
@@ -80,13 +82,16 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:10px 0 4px}
 .row{display:flex;gap:10px;align-items:center}
 .two{display:grid;grid-template-columns:1.45fr 1fr;gap:14px}
 .ev{font-size:12px;padding:6px 0;border-bottom:1px solid #1d222c;color:var(--dim)}.ev b{color:var(--text);font-weight:500}
+.btag{font-size:10px;font-weight:700;border:1px solid;border-radius:5px;padding:1px 6px;margin-right:2px}
 .tog{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #1d222c}
 .tog .x{margin-left:auto}
 .sw{width:42px;height:24px;border-radius:12px;background:#2a303c;position:relative;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#cfd6e0;transition:.15s}
 .sw.on{background:var(--sky)}.sw.on::after{left:21px;background:#fff}
 .note{background:rgba(212,175,97,.08);border:1px solid rgba(212,175,97,.35);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.55}
 .danger{background:rgba(229,20,30,.10);border:1px solid rgba(255,77,87,.4);border-radius:12px;padding:10px 12px;font-size:12.5px}
-#map{height:560px;border-radius:14px;border:1px solid var(--line)}
+.mapwrap{display:grid;grid-template-columns:1fr 340px;gap:14px}
+#map{height:calc(100vh - 165px);min-height:440px;border-radius:14px;border:1px solid var(--line)}
+.mapwrap .card{height:calc(100vh - 165px);min-height:440px}
 .leaflet-container{background:#0E121A}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9999}
 .modal .box{width:520px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px}
@@ -101,7 +106,7 @@ canvas{width:100%;display:block}
 <div class="flag"><i></i><i></i><i></i></div>
 <div id="app">
   <aside>
-    <div class="brand"><img src="/logo.png" alt="ตราหน่วย"><div><b>SEEN.JEOC</b> <span class="badge" id="ver">V6.4</span><small>Desktop · รับสัญญาณอย่างเดียว</small></div></div>
+    <div class="brand"><img src="/logo.png" alt="ตราหน่วย"><div><b>SEEN.JEOC</b> <span class="badge" id="ver">V7.9</span><small>Desktop · รับสัญญาณอย่างเดียว</small></div></div>
     <nav id="nav"></nav>
     <div class="side-foot">ตรวจด้วย Wi‑Fi / Bluetooth / ไมโครโฟน ของคอมพิวเตอร์เครื่องนี้<br>ไม่ส่งคลื่น · ไม่ต้องต่อมือถือ</div>
   </aside>
@@ -127,6 +132,8 @@ const I={
  map:'<path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.4"/>',
  doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><line x1="9" y1="12" x2="16" y2="12"/><line x1="9" y1="16" x2="16" y2="16"/>',
  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+ sig:'<path d="M3 10.5 11 2.5l10.5 10.5L13 21.5z"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/>',
+ PHONE:'<rect x="7" y="2" width="10" height="20" rx="2.6"/><line x1="10.3" y1="18.6" x2="13.7" y2="18.6"/>',
  DRONE:'<circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="18" r="2.4"/><rect x="9" y="9" width="6" height="6" rx="1.4"/><line x1="7.8" y1="7.8" x2="10" y2="10"/><line x1="16.2" y1="7.8" x2="14" y2="10"/><line x1="7.8" y1="16.2" x2="10" y2="14"/><line x1="16.2" y1="16.2" x2="14" y2="14"/>',
  JAM:'<path d="M3 12a9 9 0 0 1 18 0"/><path d="M6.5 12a5.5 5.5 0 0 1 11 0"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><line x1="4" y1="20" x2="20" y2="4"/>',
  TRACKER:'<path d="M12 21s6-5.5 6-10.5a6 6 0 1 0-12 0C6 15.5 12 21 12 21z"/><circle cx="12" cy="10.5" r="2"/>',
@@ -144,8 +151,9 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const LV=['ปกติ','ต้องสงสัย','เฝ้าระวัง','เตือน'];
 const BAR=['#4AA8FF','#FFFFFF','#FF8A8F','#FF4D57'];
 const ICBG=[['#1A2433','#4AA8FF'],['#FFFFFF','#0B0D12'],['#FF8A8F','#0B0D12'],['#E5141E','#FFFFFF']];
-const PAGES=[['home','ภาพรวม','home'],['detect','สิ่งที่ตรวจพบ','detect'],['signals','สัญญาณทั้งหมด','list'],['sound','เสียง','mic'],['map','แผนที่','map'],['report','รายงาน','doc'],['settings','ตั้งค่า','gear']];
-let S=null,page='home',sel=null,filt='all',q='',mapObj=null,mapLayer=null;
+const PAGES=[['home','ภาพรวม','home'],['detect','สิ่งที่ตรวจพบ','detect'],['signals','สัญญาณทั้งหมด','list'],['sound','เสียง','mic'],['map','แผนที่','map'],['sig','คลังลายเซ็น','sig'],['report','รายงาน','doc'],['settings','ตั้งค่า','gear']];
+let S=null,page='home',sel=null,filt='all',q='',mapObj=null,mapLayer=null,dirtySig=false;
+const BTAG={DRONE:['โดรน','#FF8A8F'],JAM:['รบกวน','#FF8A8F'],TRACKER:['ติดตาม','#D4AF61'],CAMERA:['กล้อง','#D4AF61'],PHONE:['มือถือ','#4AA8FF'],OTHER:['','']};
 const post=(p,b={})=>fetch(p,{method:'POST',headers:{'Content-Type':'application/json','X-Seen':'1'},body:JSON.stringify(b)});
 const hhmmss=s=>{s=Math.max(0,Math.floor(s));return [s/3600|0,(s/60|0)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':')};
 const tm=t=>new Date(t*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
@@ -156,16 +164,18 @@ function go(p){page=p;renderNav();document.getElementById('title').textContent=P
 function fcard(f,actions=false){
   const [bg,fg]=ICBG[f.level];
   const rv=S.review[f.id];
+  const okLabel=f.group==='DRONE'?(rv==='ok'?'✓ ยืนยันว่าเป็นโดรน':'ยืนยันว่าเป็นโดรน'):(rv==='ok'?'✓ ยืนยันแล้ว':'ยืนยัน');
   const acts=actions?`<div class="row" style="margin-top:8px;gap:6px">
-    <button class="chip ${rv==='ok'?'on':''}" onclick="rev('${esc(f.id)}','ok')">ยืนยัน</button>
+    <button class="chip ${rv==='ok'?'on':''}" onclick="rev('${esc(f.id)}','ok')">${okLabel}</button>
     <button class="chip ${rv==='no'?'on':''}" onclick="rev('${esc(f.id)}','no')">ตรวจแล้วไม่ใช่</button></div>`:'';
+  const meter=(f.conf!=null)?`<div class="conf"><div class="cbar"><i style="width:${f.conf}%;background:${BAR[f.level]}"></i></div><span class="mut">ความเชื่อมั่น <b style="color:var(--text);font-weight:600">${f.conf}%</b>${rv==='ok'?' · เจ้าหน้าที่ยืนยัน':''}</span></div>`:'';
   const rid=f.rid&&f.rid.lat?`<div class="mut mono">Remote ID ${f.rid.lat.toFixed(5)}, ${f.rid.lon.toFixed(5)}${f.rid.height!=null?' · สูง '+Math.round(f.rid.height)+' ม.':''}${f.rid.op_lat?' · ผู้บังคับ '+f.rid.op_lat.toFixed(5)+', '+f.rid.op_lon.toFixed(5):''}</div>`:'';
   return `<div class="fcard"><div class="bar" style="background:${BAR[f.level]}"></div>
    <div class="ic" style="background:${bg};color:${fg}">${svg(f.group,24)}</div>
    <div style="flex:1;min-width:0"><div class="tt">${esc(f.title)}</div>
    <div class="sb">${esc(f.kind)} · ${esc(f.band)}${f.rssi!=null?' · '+f.rssi+' dBm · ~'+esc(f.dist):''}${f.n>1?' · '+f.n+' สัญญาณของเครื่องเดียวกัน':''}</div>
    <div class="sb">ทำไมถึงระดับนี้: ${esc(f.why)} <span style="color:var(--gold)">[หลักฐาน: ${esc(f.evidence.join(' + '))}]</span></div>
-   ${f.macs.length?`<div class="mut mono">${f.macs.slice(0,3).map(esc).join(' · ')}</div>`:''}${rid}${acts}</div>
+   ${meter}${f.macs.length?`<div class="mut mono">${f.macs.slice(0,3).map(esc).join(' · ')}</div>`:''}${rid}${acts}</div>
    <div class="rt"><span class="lvb L${f.level}">${LV[f.level]}</span><span class="mut">${tm(f.first)}</span></div></div>`;
 }
 function rev(id,v){post('/api/review',{id,v:S.review[id]===v?null:v}).then(poll)}
@@ -188,7 +198,8 @@ function pageHome(){
   const sens=[['wifi','Wi‑Fi','WIFI'],['ble','Bluetooth','BLE'],['mic','ไมโครโฟน','mic'],['loc','ตำแหน่ง','map']].map(([k,n,ic])=>
    `<div class="sens ${S.ok[k]?'ok':''}">${svg(ic,16)}<b style="font-weight:600">${n}</b><span class="st">${esc(S.status[k])}</span></div>`).join('');
   const fl=S.findings.length?S.findings.map(f=>fcard(f)).join(''):`<div class="empty">${S.running?'ยังไม่พบสิ่งที่ต้องดู':'ยังไม่ได้สแกน'}</div>`;
-  const ev=S.events.length?S.events.map(e=>`<div class="ev"><span class="mono">${tm(e.t)}</span> · <b style="color:${e.level>=2?'var(--warn)':'var(--text)'}">${esc(e.text)}</b></div>`).join(''):'<div class="mut">ยังไม่มีเหตุการณ์</div>';
+  const etag=e=>{const b=BTAG[e.bucket||'OTHER'];return b&&b[0]?`<span class="btag" style="color:${b[1]};border-color:${b[1]}66">${b[0]}</span> `:''};
+  const ev=S.events.length?S.events.map(e=>`<div class="ev">${etag(e)}<span class="mono">${tm(e.t)}</span> · <b style="color:${e.level>=2?'var(--warn)':'var(--text)'}">${esc(e.text)}</b></div>`).join(''):'<div class="mut">ยังไม่มีเหตุการณ์</div>';
   const selG=sel?S.groups.find(g=>g.key===sel):null;
   const selList=selG?`<div class="card" style="margin-top:12px"><div class="h2">${svg(sel,18)}${esc(selG.th)}<small>${esc(selG.note)}</small></div>${sigTable(S.signals.filter(r=>r.group===sel).slice(0,60))}</div>`:'';
   return `<div class="grid">${banner}<div class="sensors">${sens}</div>
@@ -208,7 +219,7 @@ function sigTable(rows){
 function pageDetect(){
   const fl=S.findings.length?S.findings.map(f=>fcard(f,true)).join(''):`<div class="empty">${S.running?'ยังไม่พบสิ่งที่ต้องดู — แอปจะแจ้งพร้อมเหตุผลเมื่อพบ':'ยังไม่ได้สแกน'}</div>`;
   return `<div class="two"><div><div class="h2">สิ่งที่ตรวจพบ<small>กด “ยืนยัน / ตรวจแล้วไม่ใช่” ก่อนออกรายงาน</small></div>${fl}</div>
-  <div><div class="h2">9 กลุ่มคลื่น</div>${tiles()}<div class="note" style="margin-top:12px">กติกาเดียวกับแอปมือถือ V6.4: <b>“เตือน”</b> ต้องมี Remote ID หรือวิทยุ + เสียงตรงกัน · Wi‑Fi อย่างเดียว / เสียงอย่างเดียว = “เฝ้าระวัง · ยังไม่ยืนยัน” · กล้อง/ดักฟังเป็นการคัดกรองเบื้องต้น</div></div></div>`;
+  <div><div class="h2">10 กลุ่มคลื่น</div>${tiles()}<div class="note" style="margin-top:12px">กติกาเดียวกับแอปมือถือ V7.9: <b>“เตือน”</b> ต้องมี Remote ID หรือวิทยุ + เสียงตรงกัน · Wi‑Fi อย่างเดียว / เสียงอย่างเดียว = “เฝ้าระวัง · ยังไม่ยืนยัน” · กล้อง/ดักฟังเป็นการคัดกรองเบื้องต้น · แยกหมวดโทรศัพท์มือถือ</div></div></div>`;
 }
 
 function pageSignals(){
@@ -246,8 +257,18 @@ function drawSpec(){
 }
 
 function pageMap(){
-  return `<div class="grid"><div id="map"></div><div class="mut">${S.loc?`ตำแหน่งเครื่องนี้ ${S.loc.lat.toFixed(5)}, ${S.loc.lon.toFixed(5)} (±${Math.round(S.loc.acc)} ม.) · MGRS ${esc(S.mgrs)}`:'ยังไม่มีพิกัด — เปิด ตั้งค่า Windows › ความเป็นส่วนตัวและความปลอดภัย › ตำแหน่ง'} · หมุดแดงทึบ = โดรนจาก Remote ID (พิกัดจริง) · คอมพิวเตอร์อยู่กับที่ จึงไม่ประมาณตำแหน่งจากแรงสัญญาณ</div></div>`;
+  const rid=S.findings.filter(f=>f.rid&&f.rid.lat);
+  const list=rid.length?rid.map(f=>`<div class="fcard" style="margin-bottom:6px;padding:9px 10px"><div class="bar" style="background:${BAR[f.level]}"></div>
+    <div class="ic" style="width:34px;height:34px;background:${ICBG[f.level][0]};color:${ICBG[f.level][1]}">${svg('DRONE',18)}</div>
+    <div style="flex:1;min-width:0"><div class="tt" style="font-size:13px">${esc(f.title)}</div><div class="mut mono">${f.rid.lat.toFixed(5)}, ${f.rid.lon.toFixed(5)}${f.rid.height!=null?' · สูง '+Math.round(f.rid.height)+' ม.':''}</div></div>
+    <button class="chip" onclick="focusRid(${f.rid.lat},${f.rid.lon})">ดู</button></div>`).join(''):'<div class="mut">ยังไม่มีหมุดพิกัดจริง — ต้องมีโดรนที่ส่ง Remote ID พร้อมพิกัด</div>';
+  return `<div class="mapwrap"><div id="map"></div>
+   <div class="card" style="overflow:auto"><div class="h2">${svg('map',18)}พิกัดบนแผนที่</div>
+    <div class="note" style="margin-bottom:10px">${S.loc?`ตำแหน่งเครื่องนี้<br><b class="mono">${S.loc.lat.toFixed(5)}, ${S.loc.lon.toFixed(5)}</b> (±${Math.round(S.loc.acc)} ม.)<br>MGRS <b class="mono">${esc(S.mgrs)}</b>`:'ยังไม่มีพิกัด — เปิด ตั้งค่า Windows › ความเป็นส่วนตัวและความปลอดภัย › ตำแหน่ง แล้วอนุญาตแอปเดสก์ท็อป'}</div>
+    <div class="h2" style="font-size:13px;margin-top:4px">โดรนจาก Remote ID <small>${rid.length} รายการ</small></div>${list}
+    <div class="mut" style="margin-top:12px;line-height:1.6">● ฟ้า = เครื่องนี้ · ● แดง = โดรน (พิกัดจริง) · ○ แดง = ผู้บังคับ<br>คอมพิวเตอร์อยู่กับที่ จึงไม่ประมาณตำแหน่งเป้าจากแรงสัญญาณ (ต้องใช้มือถือเดินสำรวจ หรือ RTL‑SDR + เสาทิศทาง)</div></div></div>`;
 }
+function focusRid(lat,lon){if(mapObj)mapObj.setView([lat,lon],17)}
 function drawMap(){
   const el=document.getElementById('map'); if(!el||typeof L==='undefined'){ if(el) el.innerHTML='<div class="empty">โหลดแผนที่ไม่ได้ (ต้องใช้อินเทอร์เน็ต)</div>'; return;}
   if(!mapObj||mapObj._container!==el){mapObj=L.map(el,{zoomControl:true}).setView(S.loc?[S.loc.lat,S.loc.lon]:[13.75,100.5],S.loc?16:6);
@@ -259,6 +280,26 @@ function drawMap(){
     L.circleMarker([f.rid.lat,f.rid.lon],{radius:9,color:'#fff',weight:2.5,fillColor:'#E5141E',fillOpacity:1}).bindTooltip(esc(f.title)).addTo(mapLayer);
     if(f.rid.op_lat) L.circleMarker([f.rid.op_lat,f.rid.op_lon],{radius:7,color:'#E5141E',weight:3,fill:false}).bindTooltip('ผู้บังคับ').addTo(mapLayer);
   });
+}
+
+function pageSig(){
+  const s=S.settings;
+  const area=(k,ph)=>`<textarea id="${k}" rows="6" placeholder="${ph}" oninput="dirtySig=true" style="font-family:Consolas,monospace;resize:vertical">${esc(s[k]||'')}</textarea>`;
+  return `<div class="two"><div class="card"><div class="h2">${svg('sig',18)}คลังลายเซ็นสัญญาณ<small>เพิ่ม/แก้ได้เอง · มีผลทันทีที่บันทึก</small></div>
+   <label class="f">ชื่อ / คำ ที่ให้ถือว่าเป็นโดรน <span class="mut">(บรรทัดละ 1 หรือคั่นด้วยจุลภาค)</span></label>${area('sig_drone_names','เช่น\nMYDRONE\nWING-X\nVTOL-01')}
+   <label class="f">OUI ของโดรน <span class="mut">(3 ไบต์แรกของ MAC เช่น 60:60:1F)</span></label>${area('sig_drone_ouis','เช่น\n60:60:1F\n34:D2:62')}
+   <label class="f">รายการยกเว้น — ไม่ใช่โดรน <span class="mut">(ชื่อ / คำ / MAC)</span></label>${area('sig_not_drone','เช่น\nOFFICE-CAM\nAA:BB:CC\nมีผลเหนือสุด')}
+   <div class="row" style="margin-top:14px"><button class="btn go" onclick="saveSig()">บันทึกคลังลายเซ็น</button><span class="mut" id="sigmsg">${dirtySig?'มีการแก้ไขที่ยังไม่บันทึก':''}</span></div></div>
+   <div class="grid">
+   <div class="note"><b>คลังนี้เก็บถาวรในเครื่อง</b> (settings.json) · ระบบจะนำมารวมกับฐานข้อมูลโดรนในตัว (DJI, Parrot, Autel, Skydio, Tello ฯลฯ) ทันที — ของเดิมยังตรวจได้โดยไม่ต้องเพิ่ม</div>
+   <div class="note"><b>รายการยกเว้นมีผลเหนือสุด</b> — อุปกรณ์ที่ตรงจะไม่ถูกยกเป็นโดรน เหมาะกับโดรน/รีโมตของหน่วยเราเอง หรือกล้อง/อุปกรณ์ที่รู้จักแล้ว</div>
+   <div class="note"><b>ตรงกับแอปมือถือ V7.9</b> — คลังลายเซ็นเดียวกับที่เพิ่มในเครื่องโทรศัพท์ ช่วยให้คอมพิวเตอร์จำแนกได้เหมือนกัน</div>
+   <div class="mut">OUI ใส่ได้ทั้งแบบมี/ไม่มีเครื่องหมาย : — ระบบปรับเป็นตัวพิมพ์ใหญ่ให้อัตโนมัติ</div></div></div>`;
+}
+function saveSig(){
+  const g=k=>document.getElementById(k).value;
+  post('/api/settings',{sig_drone_names:g('sig_drone_names'),sig_drone_ouis:g('sig_drone_ouis'),sig_not_drone:g('sig_not_drone')})
+   .then(()=>{dirtySig=false;const m=document.getElementById('sigmsg');if(m)m.textContent='บันทึกแล้ว ✓';poll()});
 }
 
 function pageReport(){
@@ -323,12 +364,13 @@ function header(){
 function render(force,keepFocus){
   if(!S) return;
   header();
-  if(!force&&(page==='report'||page==='settings')) return;   // ไม่วาดทับขณะพิมพ์
-  if(!force&&document.activeElement&&document.activeElement.tagName==='INPUT') return;
+  if(!force&&(page==='report'||page==='settings'||page==='sig')) return;   // ไม่วาดทับขณะพิมพ์
+  const ae=document.activeElement&&document.activeElement.tagName;
+  if(!force&&(ae==='INPUT'||ae==='TEXTAREA')) return;
   const v=document.getElementById('view');
   const st=v.scrollTop;
   if(page==='map'&&document.getElementById('map')){drawMap();return}
-  v.innerHTML={home:pageHome,detect:pageDetect,signals:pageSignals,sound:pageSound,map:pageMap,report:pageReport,settings:pageSettings}[page]();
+  v.innerHTML={home:pageHome,detect:pageDetect,signals:pageSignals,sound:pageSound,map:pageMap,sig:pageSig,report:pageReport,settings:pageSettings}[page]();
   v.scrollTop=st;
   if(page==='sound') drawSpec();
   if(page==='map'){mapObj=null;setTimeout(drawMap,0)}

@@ -1,10 +1,11 @@
 """SEEN.JEOC Desktop — ตัวจัดประเภทและสรุปผล (ไม่ขึ้นกับ Windows ทดสอบบนเครื่องใดก็ได้)
 
-กติกาเดียวกับแอป Android V6.4:
+กติกาเดียวกับแอป Android V7.9:
 - รับสัญญาณอย่างเดียว
 - "เตือน" ต้องมีหลักฐาน: Remote ID หรือ วิทยุ + เสียงตรงกัน
 - เสียงอย่างเดียว / Wi-Fi อย่างเดียว = "เฝ้าระวัง · ยังไม่ยืนยัน"
-- แยก 9 กลุ่มคลื่น
+- แยก 10 กลุ่มคลื่น (เพิ่มหมวดโทรศัพท์มือถือเหมือนมือถือ)
+- คลังลายเซ็นสัญญาณแก้ไขได้ · ปุ่มยืนยันโดรน + ค่าความเชื่อมั่น % · เสียงกรองเข้มขึ้น
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-VERSION = "6.4"
+VERSION = "7.9"
 
 # ---------------------------------------------------------------- ระดับ
 INFO, SUSPECT, WATCH, ALERT = 0, 1, 2, 3
@@ -25,6 +26,7 @@ GROUPS = [  # key, ชื่อ, สั้น, เป็นกลุ่มภั
     ("JAM", "การรบกวน / GNSS", "รบกวน", True),
     ("TRACKER", "อุปกรณ์ติดตาม", "ติดตาม", True),
     ("CAMERA", "กล้อง / ดักฟัง", "กล้อง", True),
+    ("PHONE", "โทรศัพท์มือถือ", "มือถือ", False),
     ("WIFI", "Wi‑Fi จุดกระจาย", "Wi‑Fi", False),
     ("BLE", "Bluetooth อุปกรณ์ส่วนตัว", "Bluetooth", False),
     ("CELL", "เสาโทรศัพท์มือถือ", "เสา", False),
@@ -61,6 +63,37 @@ CAM_NAME = re.compile(
 PERSONAL_NAME = re.compile(r"ของ|IPHONE|GALAXY|OPPO|VIVO|REDMI|XIAOMI|POCO|REALME|HUAWEI|PIXEL|INFINIX|'S |’S |ANDROIDAP|HOTSPOT", re.I)
 COMPANY = {0x004C: "Apple", 0x0006: "Microsoft", 0x0075: "Samsung", 0x00E0: "Google", 0x0087: "Garmin",
            0x0157: "Huami", 0x038F: "Xiaomi", 0x027D: "Huawei", 0x0171: "Amazon", 0x02E5: "Espressif"}
+
+# หมวดโทรศัพท์มือถือ (เหมือน SigCat.PHONE ในแอป) — จับจากชื่อยี่ห้อ/รุ่น
+PHONE_NAME = re.compile(
+    r"IPHONE|GALAXY\s?[ASZMFJ]\d|GALAXY\s?NOTE|GALAXY\s?FOLD|GALAXY\s?FLIP|PIXEL\s?\d|"
+    r"REDMI|POCO\b|REALME|\bOPPO|\bVIVO|INFINIX|TECNO|\bMI\s?\d|XIAOMI\s?\d|"
+    r"HONOR\b|HUAWEI\s?(P\d|MATE|NOVA)|NOTHING\s?PHONE|ONEPLUS|ROG\s?PHONE", re.I)
+
+# ---------------------------------------------------------------- คลังลายเซ็นสัญญาณ (ผู้ใช้แก้ไขได้ · เหมือน Prefs ในแอป)
+USER_DRONE_NAMES: list[str] = []   # ชื่อ/คำที่ให้ถือว่าเป็นโดรน
+USER_DRONE_OUIS: list[str] = []    # OUI (3 ไบต์แรก เช่น 60:60:1F) ที่ให้ถือว่าเป็นโดรน
+USER_NOT_DRONE: list[str] = []     # ชื่อ/คำ/MAC ที่ให้ยกเว้น (ไม่ใช่โดรน)
+
+
+def set_signatures(names, ouis, not_drone):
+    """รับ 3 ลิสต์ (หรือข้อความหลายบรรทัด) แล้วเก็บแบบตัวพิมพ์ใหญ่"""
+    def norm(v):
+        if isinstance(v, str):
+            v = v.replace(",", "\n").splitlines()
+        return [x.strip().upper() for x in (v or []) if x and x.strip()]
+
+    def norm_oui(v):
+        out = []
+        for x in norm(v):
+            hexd = re.sub(r"[^0-9A-F]", "", x)        # ยอมรับทั้งมี/ไม่มี ':'
+            if len(hexd) >= 6:
+                out.append(f"{hexd[0:2]}:{hexd[2:4]}:{hexd[4:6]}")
+            else:
+                out.append(x)
+        return out
+    global USER_DRONE_NAMES, USER_DRONE_OUIS, USER_NOT_DRONE
+    USER_DRONE_NAMES, USER_DRONE_OUIS, USER_NOT_DRONE = norm(names), norm_oui(ouis), norm(not_drone)
 
 
 def band_of(freq_mhz: float | None, ble: bool = False) -> str:
@@ -120,6 +153,48 @@ def dist_word(dbm: float) -> str:
     if dbm >= -78:
         return "กลาง"
     return "ไกล"
+
+
+# ค่าความเชื่อมั่น % (เหมือนมิเตอร์ confPct ในแอป) — ประเมินจากหลักฐาน ไม่ใช่ความน่าจะเป็นจริง
+def conf_pct(f: dict, confirmed: bool = False, cleared: bool = False) -> int:
+    if cleared:
+        return 5
+    if confirmed:
+        return 95
+    ev = f.get("evidence") or []
+    if (f.get("rid") is not None) or ("Remote ID" in ev):
+        return 92
+    base = {ALERT: 85, WATCH: 55, SUSPECT: 35, INFO: 12}.get(f.get("level", 0), 12)
+    if "เสียง" in ev and len(ev) > 1:   # วิทยุ + เสียงตรงกัน
+        base += 6
+    if f.get("max") is not None and f["max"] > -60:   # สัญญาณแรง/ใกล้
+        base += 3
+    return max(5, min(95, base))
+
+
+# จัดกลุ่มเหตุการณ์/สิ่งที่พบตามประเภท (เหมือนรายงานมือถือ V7.9)
+EVENT_BUCKETS = [
+    ("DRONE", "อากาศยาน / โดรน", ("DRONE", "AIR")),
+    ("JAM", "คลื่นรบกวน / GNSS", ("JAM",)),
+    ("TRACKER", "อุปกรณ์ติดตาม", ("TRACKER",)),
+    ("CAMERA", "กล้อง / ดักฟัง", ("CAMERA",)),
+    ("PHONE", "โทรศัพท์ / Wi‑Fi / Bluetooth", ("PHONE", "WIFI", "BLE", "CELL")),
+    ("OTHER", "อื่นๆ", ("UNKNOWN",)),
+]
+
+
+def bucket_of(group: str) -> str:
+    for key, _th, members in EVENT_BUCKETS:
+        if group in members:
+            return key
+    return "OTHER"
+
+
+def bucket_order(group: str) -> int:
+    for i, (_k, _th, members) in enumerate(EVENT_BUCKETS):
+        if group in members:
+            return i
+    return len(EVENT_BUCKETS)
 
 
 # ---------------------------------------------------------------- Remote ID (ASTM F3411) — ตรงกับ RemoteId.kt
@@ -278,6 +353,9 @@ def classify_sig(s: Sig, now: float) -> dict:
     """จัดประเภท + ระดับ + เหตุผล ของสัญญาณหนึ่งตัว"""
     up = (s.name or "").upper()
     mac3 = s.mac.upper()[:8]
+    macU = s.mac.upper()
+    not_drone = any(n and (n in up or n == mac3 or n == macU) for n in USER_NOT_DRONE)
+    user_drone = (not not_drone) and (mac3 in USER_DRONE_OUIS or any(n and n in up for n in USER_DRONE_NAMES))
     g, lvl, why, kind = "UNKNOWN", INFO, "", "ทั่วไป"
     if s.band == "ble":
         if s.rid is not None:
@@ -290,8 +368,11 @@ def classify_sig(s: Sig, now: float) -> dict:
                 lvl, why = SUSPECT, f"แท็กติดตามอยู่ใกล้เครื่องนี้ต่อเนื่อง {int(near_for // 60)} นาที — ตรวจว่าเป็นของใคร"
             else:
                 why = "แท็กติดตามในพื้นที่ (ยังไม่อยู่ใกล้นาน)"
-        elif any(p in up for p in DRONE_PATTERNS) and not any(a[0] in up for a in ACCESSORY):
-            g, kind, lvl, why = "DRONE", "ชื่อ BLE เข้าข่ายโดรน/รีโมต", WATCH, "หลักฐานแหล่งเดียว (ชื่อ BLE) — ยังไม่ยืนยัน"
+        elif (any(p in up for p in DRONE_PATTERNS) or user_drone) and not not_drone and not any(a[0] in up for a in ACCESSORY):
+            g, kind, lvl, why = "DRONE", "ชื่อ BLE เข้าข่ายโดรน/รีโมต", WATCH, \
+                ("ตรงคลังลายเซ็นของหน่วย — ยังไม่ยืนยัน" if user_drone else "หลักฐานแหล่งเดียว (ชื่อ BLE) — ยังไม่ยืนยัน")
+        elif PHONE_NAME.search(up) or s.cat == "อุปกรณ์ Apple (iPhone/iPad/Mac)":
+            g, kind, why = "PHONE", "โทรศัพท์มือถือ", "อุปกรณ์ส่วนตัว (โทรศัพท์)"
         elif s.cat.startswith("อุปกรณ์") or s.cat in ("หูฟัง Apple", "iBeacon", "Apple AirPlay") or "Find My" in s.cat:
             g, kind = "BLE", s.cat
         else:
@@ -306,9 +387,10 @@ def classify_sig(s: Sig, now: float) -> dict:
         return {"group": "DRONE", "level": ALERT, "why": "Remote ID (Wi‑Fi) ชื่อเครือข่าย RID-…", "kind": "Remote ID (Wi‑Fi)"}
     vend = DRONE_OUI.get(mac3)
     hit = next((p for p in DRONE_PATTERNS if p in up), None)
-    if vend or hit:
+    if (vend or hit or user_drone) and not not_drone:
+        src = ("ผู้ผลิต " + vend if vend else ("ชื่อ " + hit if hit else "คลังลายเซ็นของหน่วย"))
         return {"group": "DRONE", "level": WATCH,
-                "why": f"หลักฐานแหล่งเดียว ({'ผู้ผลิต ' + vend if vend else 'ชื่อ ' + hit}) — ยังไม่ยืนยัน",
+                "why": f"หลักฐานแหล่งเดียว ({src}) — ยังไม่ยืนยัน",
                 "kind": f"Wi‑Fi โดรน/รีโมต{' (' + vend + ')' if vend else ''}"}
     hidden = not s.name
     if not hidden and CAM_NAME.search(up):
@@ -322,13 +404,18 @@ def classify_sig(s: Sig, now: float) -> dict:
                 "why": "ซ่อนชื่อ สัญญาณแรงและอยู่ต่อเนื่อง ≥5 นาที — อาจเป็นอุปกรณ์ซ่อน (ยังไม่ยืนยัน)"}
     if any(p in up for p in SUSPECT_PATTERNS):
         return {"group": "UNKNOWN", "level": INFO, "kind": "ชื่อคล้ายอุปกรณ์ถ่ายภาพ/รีโมต", "why": "ชื่อคล้ายอุปกรณ์เสริม — ข้อมูลประกอบ"}
+    if not hidden and PHONE_NAME.search(up):
+        return {"group": "PHONE", "level": INFO, "why": "อุปกรณ์ส่วนตัว (โทรศัพท์)", "kind": "โทรศัพท์มือถือ (Wi‑Fi)"}
     personal = bool(PERSONAL_NAME.search(s.name or ""))
-    return {"group": "WIFI", "level": INFO, "why": "", "kind": "ฮอตสปอตมือถือ" if personal else ("Wi‑Fi ซ่อนชื่อ" if hidden else "จุดกระจาย Wi‑Fi")}
+    if personal:
+        return {"group": "PHONE", "level": INFO, "why": "", "kind": "ฮอตสปอตมือถือ (Wi‑Fi)"}
+    return {"group": "WIFI", "level": INFO, "why": "", "kind": "Wi‑Fi ซ่อนชื่อ" if hidden else "จุดกระจาย Wi‑Fi"}
 
 
 # ---------------------------------------------------------------- เสียง
 def drone_sound_score(freqs, mags_db) -> tuple[float, float]:
-    """คะแนนเสียงคล้ายใบพัด (0–100) จากฮาร์มอนิกเรียงชุด f0 80–400 Hz · คืน (score, f0)"""
+    """คะแนนเสียงคล้ายใบพัด (0–100) จากฮาร์มอนิกเรียงชุด f0 80–400 Hz · คืน (score, f0)
+    V7.9: กรองเข้มขึ้น — ต้องเห็นฮาร์มอนิกชัด ≥4 ชุดจึงให้คะแนนสูง ลดเตือนลวงจากพัดลม/แอร์"""
     if not freqs:
         return 0.0, 0.0
     noise = sorted(mags_db)[len(mags_db) // 2]
@@ -336,15 +423,20 @@ def drone_sound_score(freqs, mags_db) -> tuple[float, float]:
     for i, f in enumerate(freqs):
         if not 80 <= f <= 400:
             continue
-        if mags_db[i] < noise + 12:
+        if mags_db[i] < noise + 14:          # เดิม +12 — ยอดต้องเด่นกว่าพื้นมากขึ้น
             continue
         hits = 0
-        for k in range(2, 6):
+        for k in range(2, 8):                # ตรวจฮาร์มอนิกมากขึ้น (2–7 เท่า)
             target = f * k
             j = min(range(len(freqs)), key=lambda x: abs(freqs[x] - target))
-            if abs(freqs[j] - target) / target < 0.06 and mags_db[j] > noise + 8:
+            if abs(freqs[j] - target) / target < 0.05 and mags_db[j] > noise + 10:
                 hits += 1
-        sc = min(70.0, hits * 17.0 + (mags_db[i] - noise))
+        if hits < 2:                         # ฮาร์มอนิกน้อยกว่า 2 ชุด = ไม่ใช่ลักษณะใบพัด
+            continue
+        sc = hits * 13.0 + min(14.0, mags_db[i] - noise - 14)
+        if hits < 4:                         # ยังไม่เข้าเกณฑ์เสียงใบพัดชัด — กดคะแนนไม่ให้ถึงเกณฑ์เตือน
+            sc = min(sc, 42.0)
+        sc = min(75.0, sc)
         if sc > best:
             best, best_f = sc, f
     return best, best_f
@@ -397,9 +489,10 @@ class Store:
             b = sum(1 for s in self.sigs.values() if s.band == "ble")
             self.counts_hist = (self.counts_hist + [(now, w, b)])[-120:]
 
-    def event(self, text: str, level: int = INFO):
+    def event(self, text: str, level: int = INFO, group: str = "OTHER"):
         with self.lock:
-            self.events = ([{"t": time.time(), "text": text, "level": level}] + self.events)[:200]
+            self.events = ([{"t": time.time(), "text": text, "level": level,
+                             "group": group, "bucket": bucket_of(group)}] + self.events)[:200]
 
     # ------------------------------------------------------------ สรุป
     def views(self, session=False):
@@ -446,8 +539,10 @@ class Store:
                 "band": BAND_TH.get(s.band, s.band), "first": min(v["sig"].first for v in lst), "last": max(v["sig"].last for v in lst),
                 "rid": rid,
             }
-            if self.review.get(fid) == "no":
+            rv = self.review.get(fid)
+            if rv == "no":
                 continue
+            f["conf"] = conf_pct(f, confirmed=(rv == "ok"))
             out.append(f)
         # เสียงอย่างเดียว
         if sound_on and not any(f["group"] == "DRONE" for f in out):
@@ -455,7 +550,7 @@ class Store:
                         "title": "เสียงคล้ายใบพัด", "kind": "เสียงจากไมโครโฟน",
                         "why": f"เสียงอย่างเดียว (f0 ≈ {int(snd['f0'])} Hz) — ยังไม่ยืนยัน อาจเป็นพัดลม/เครื่องยนต์",
                         "evidence": ["เสียง"], "rssi": None, "max": None, "dist": "—", "macs": [], "n": 1,
-                        "band": "เสียง", "first": snd["since"], "last": snd["last"], "rid": None})
+                        "band": "เสียง", "first": snd["since"], "last": snd["last"], "rid": None, "conf": 45})
         # รบกวน: Wi-Fi และ BLE หายพร้อมกันต่อเนื่อง ≥20 วิ
         hist = self.counts_hist
         if len(hist) > 10:
@@ -469,14 +564,14 @@ class Store:
                             "title": "Wi‑Fi และ Bluetooth หายพร้อมกัน", "kind": "อาจถูกรบกวนสัญญาณ",
                             "why": f"สัญญาณทุกย่านหายพร้อมกัน {int(now - self.jam_since)} วินาที", "evidence": ["Wi‑Fi", "Bluetooth"],
                             "rssi": None, "max": None, "dist": "—", "macs": [], "n": 1, "band": "หลายย่าน",
-                            "first": self.jam_since, "last": now, "rid": None})
+                            "first": self.jam_since, "last": now, "rid": None, "conf": 85})
         out.sort(key=lambda f: (-f["level"], f["first"]))
         with self.lock:
             for f in out:
                 old = self.log.get(f["id"])
                 if old is None:
                     if f["level"] >= SUSPECT:
-                        self.event(f"{LEVEL_TH[f['level']]}: {f['title']} — {f['why']}", f["level"])
+                        self.event(f"{LEVEL_TH[f['level']]}: {f['title']} — {f['why']}", f["level"], f["group"])
                     self.log[f["id"]] = dict(f)
                 else:
                     keep_first = old["first"]
