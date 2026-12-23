@@ -455,6 +455,7 @@ fun HomeV6(onFinding: (String) -> Unit, onReport: () -> Unit) {
                 }
             }
         } else AreaBanner(area, active.size, running, onReport, past.count { it.level != Level.INFO })
+        RadarScope(Modifier.padding(top = 14.dp))
         if (!running && past.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("ข้อมูลล่าสุดก่อนหยุดสแกน", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.dim)
@@ -585,6 +586,89 @@ private fun Stat6(v: String, l: String, c: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(v, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = c)
         Text(l, fontSize = 10.sp, color = pal.dim)
+    }
+}
+
+/* ================================================================ เรดาร์สนามคลื่น (อินโฟกราฟิกหน้าแรก) */
+private fun rgColor(g: RGroup): Color = when (g) {
+    RGroup.DRONE -> Color(0xFFFF4D57); RGroup.JAM -> Color(0xFFFF8A8F); RGroup.TRACKER -> Color(0xFFE9C46A)
+    RGroup.CAMERA -> Color(0xFFFFA24D); RGroup.PHONE -> Color(0xFF4AA8FF); RGroup.WIFI -> Color(0xFF39E6E0)
+    RGroup.BLE -> Color(0xFF9D7BFF); RGroup.WATCH -> Color(0xFF7FE0A3); RGroup.CELL -> Color(0xFF7C8594)
+    RGroup.AIR -> Color(0xFF56E39F); RGroup.UNKNOWN -> Color(0xFF6F7B8E)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RadarScope(modifier: Modifier = Modifier) {
+    val pal = LocalPal.current
+    val running by Hub.running.collectAsState()
+    val sigs by Hub.signals.collectAsState()
+    val area by Findings.area.collectAsState()
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(running) { while (running) { delay(1200); tick++ } }
+    val sums = remember(sigs, tick) { Groups.summary(false) }
+    val total = remember(sums) { sums.sumOf { it.devices.size } }
+    val cats = RGroup.entries
+    val inf = rememberInfiniteTransition(label = "radar2")
+    val sweep by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart), label = "sw2")
+    val lvlCol = if (!running) pal.muted else if (area == Level.INFO) pal.accent else pal.lvlText(area)
+    Pane(modifier.fillMaxWidth(), bg = pal.card, pad = 14.dp) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Ic(Ico.radar, pal.accent, 18.dp); Spacer(Modifier.width(7.dp))
+                Text("เรดาร์สนามคลื่น", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                Spacer(Modifier.weight(1f))
+                Text(if (running) area.th else "หยุดสแกน", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = lvlCol)
+            }
+            Box(Modifier.fillMaxWidth().height(300.dp).padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val cx = size.width / 2; val cy = size.height / 2
+                    val R = (size.minDimension / 2) - 6.dp.toPx()
+                    listOf(1f, 0.74f, 0.48f, 0.24f).forEach { k -> drawCircle(pal.border, R * k, Offset(cx, cy), style = Stroke(1.dp.toPx())) }
+                    cats.forEachIndexed { i, _ ->
+                        val a = Math.toRadians(-90.0 + i * 360.0 / cats.size)
+                        drawLine(pal.border.copy(alpha = 0.5f), Offset(cx, cy), Offset((cx + Math.cos(a) * R).toFloat(), (cy + Math.sin(a) * R).toFloat()), 1.dp.toPx())
+                    }
+                    if (running) {
+                        val sa = sweep * 360.0 - 90.0
+                        for (t in 0..16) {
+                            val aa = Math.toRadians(sa - t * 2.2)
+                            drawLine(pal.accent.copy(alpha = (1f - t / 16f) * 0.22f), Offset(cx, cy), Offset((cx + Math.cos(aa) * R).toFloat(), (cy + Math.sin(aa) * R).toFloat()), 2.dp.toPx())
+                        }
+                        val sar = Math.toRadians(sa)
+                        drawLine(pal.accent, Offset(cx, cy), Offset((cx + Math.cos(sar) * R).toFloat(), (cy + Math.sin(sar) * R).toFloat()), 1.6.dp.toPx())
+                    }
+                    sums.forEach { gs ->
+                        val base = -90.0 + cats.indexOf(gs.g) * 360.0 / cats.size
+                        val span = 360.0 / cats.size - 14.0
+                        gs.devices.forEachIndexed { di, v ->
+                            val ang = Math.toRadians(base + 7.0 + (di * 37.0) % span)
+                            val fr = ((-40f - v.sig.maxLevel) / 60f).coerceIn(0.1f, 1f)
+                            val px = (cx + Math.cos(ang) * R * fr).toFloat(); val py = (cy + Math.sin(ang) * R * fr).toFloat()
+                            val threat = v.level != Level.INFO
+                            val col = if (threat) pal.lvlFill(v.level) else rgColor(gs.g)
+                            if (threat) drawCircle(col.copy(alpha = 0.35f), 9.dp.toPx(), Offset(px, py))
+                            drawCircle(col, (if (threat) 4.5f else 3f).dp.toPx(), Offset(px, py))
+                        }
+                    }
+                    drawCircle(pal.accent, 5.dp.toPx(), Offset(cx, cy))
+                }
+                Column(Modifier.align(Alignment.TopStart)) {
+                    Text("$total", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.text)
+                    Text("สัญญาณ", fontSize = 10.sp, color = pal.dim)
+                }
+            }
+            val present = sums.filter { it.devices.isNotEmpty() }
+            if (present.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                present.forEach { gs ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(if (gs.level != Level.INFO) pal.lvlFill(gs.level) else rgColor(gs.g)))
+                        Spacer(Modifier.width(5.dp))
+                        Text("${gs.g.short} ${gs.devices.size}", fontSize = 11.sp, color = pal.dim)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1520,6 +1604,9 @@ private fun MissionPanel(onQuick: () -> Unit) {
             SecChip("สรุป", o.conclusion) { o = o.copy(conclusion = it) }
             SecChip("บทสนทนาแปลภาษา", o.conv) { o = o.copy(conv = it) }
             SecChip("ภาคผนวก: สิ่งที่เจอทั้งหมด", o.appendix) { o = o.copy(appendix = it) }
+            SecChip("อินโฟกราฟิก (แนวตั้ง)", o.infographic) { o = o.copy(infographic = it) }
+            SecChip("อินโฟกราฟิก (แนวนอน)", o.landscape) { o = o.copy(landscape = it) }
+            SecChip("รายงานละเอียด", o.detailed) { o = o.copy(detailed = it, appendix = it || o.appendix, details = it || o.details) }
         }
         ReviewPanel()
         GroupPicker(o.groups) { o = o.copy(groups = it); Groups.setSelected(it) }

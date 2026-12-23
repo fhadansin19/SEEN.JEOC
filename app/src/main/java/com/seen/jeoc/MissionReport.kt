@@ -36,6 +36,12 @@ data class MissionOpts(
     val details: Boolean = true,
     /** V6.3: กลุ่มคลื่นที่ใส่รายละเอียด/ภาคผนวก */
     val groups: Set<RGroup> = Groups.selected(),
+    /** V7.9.2: แนบหน้าอินโฟกราฟิกภาพรวม (แนวตั้ง) */
+    val infographic: Boolean = true,
+    /** V7.9.2: แนบหน้าอินโฟกราฟิกภาพรวม (แนวนอน) */
+    val landscape: Boolean = true,
+    /** V7.9.2: รายงานละเอียด (ลำดับเหตุการณ์ + ภาคผนวกสิ่งที่เจอทั้งหมด) */
+    val detailed: Boolean = false,
 )
 
 /**
@@ -408,6 +414,97 @@ object MissionReport {
         return no
     }
 
+    // ============================================================ V7.9.2: อินโฟกราฟิกภาพรวม
+    private fun fillA(c: Int, a: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c; alpha = a; style = Paint.Style.FILL }
+    private fun lvlInt(l: Level) = when (l) { Level.ALERT -> RED; Level.WATCH -> Color.rgb(224, 122, 80); Level.SUSPECT -> NAVY; Level.INFO -> SKY }
+    private fun rgInt(g: RGroup) = when (g) {
+        RGroup.DRONE -> Color.rgb(229, 77, 87); RGroup.JAM -> Color.rgb(255, 138, 143); RGroup.TRACKER -> GOLD
+        RGroup.CAMERA -> Color.rgb(224, 122, 80); RGroup.PHONE -> SKY; RGroup.WIFI -> Color.rgb(57, 200, 210)
+        RGroup.BLE -> Color.rgb(140, 110, 220); RGroup.WATCH -> Color.rgb(90, 200, 150); RGroup.CELL -> GREY
+        RGroup.AIR -> Color.rgb(70, 190, 130); RGroup.UNKNOWN -> GREY
+    }
+
+    /** วาดอินโฟกราฟิกภาพรวมลงในกรอบที่กำหนด: ป้ายสถานะพื้นที่ · แท่งภัย · เรดาร์ย่อ */
+    private fun drawInfographic(c: Canvas, x: Float, y: Float, w: Float, h: Float, sums: List<GroupSum>, lvl: Level) {
+        c.drawRoundRect(RectF(x, y, x + w, y + h), 9f, 9f, fill(Color.rgb(248, 250, 253)))
+        c.drawRoundRect(RectF(x, y, x + w, y + h), 9f, 9f, stroke(LINE, 1f))
+        val pad = 14f
+        val ac = lvlInt(lvl)
+        val bw = w * 0.24f
+        c.drawRoundRect(RectF(x + pad, y + pad, x + bw, y + h - pad), 8f, 8f, fillA(ac, 26))
+        c.drawRoundRect(RectF(x + pad, y + pad, x + bw, y + h - pad), 8f, 8f, stroke(ac, 1.2f))
+        c.drawText("สถานะพื้นที่", x + pad + 12, y + pad + 20, paint(9f, color = GREY))
+        c.drawText(lvl.th, x + pad + 12, y + pad + 48, paint(22f, true, ac))
+        val tot = sums.sumOf { it.count }
+        c.drawText("$tot", x + pad + 12, y + h - 32, paint(24f, true, INK))
+        c.drawText("สัญญาณที่พบ", x + pad + 12, y + h - 16, paint(9f, color = GREY))
+        // แท่งภัยที่ต้องดู
+        val mx = x + bw + 18; val mw = w * 0.42f
+        c.drawText("ภัยที่ต้องดู", mx, y + pad + 12, paint(10f, true, RED))
+        var by = y + pad + 26
+        val rowh = ((h - pad * 2 - 30) / 4f).coerceIn(18f, 34f)
+        listOf(RGroup.DRONE, RGroup.JAM, RGroup.TRACKER, RGroup.CAMERA).forEach { g ->
+            val gs = sums.firstOrNull { it.g == g }
+            val cnt = gs?.count ?: 0; val gl = gs?.level ?: Level.INFO
+            c.drawText(g.short, mx, by + 10, paint(9f, color = INK))
+            val bx = mx + 62; val bwid = (mw - 62).coerceAtLeast(30f)
+            c.drawRoundRect(RectF(bx, by + 1, bx + bwid, by + 11), 5f, 5f, fill(HAIR))
+            val fr = if (cnt > 0) (cnt / 6f).coerceIn(0.08f, 1f) else 0f
+            if (fr > 0) c.drawRoundRect(RectF(bx, by + 1, bx + bwid * fr, by + 11), 5f, 5f, fill(lvlInt(gl)))
+            c.drawText("$cnt", bx + bwid + 6, by + 10, paint(9f, true, INK))
+            by += rowh
+        }
+        // เรดาร์ย่อ
+        val rx = mx + mw + 18; val rw = (x + w - pad - rx).coerceAtLeast(60f)
+        val cx = rx + rw / 2; val cy = y + h / 2; val R = (minOf(rw, h - pad * 2) / 2).coerceAtLeast(20f)
+        listOf(1f, 0.62f, 0.3f).forEach { k -> c.drawCircle(cx, cy, R * k, stroke(if (k == 1f) LINE else HAIR, 1f)) }
+        val cats = RGroup.entries
+        cats.forEach { g -> val a = Math.toRadians(-90.0 + cats.indexOf(g) * 360.0 / cats.size); c.drawLine(cx, cy, (cx + Math.cos(a) * R).toFloat(), (cy + Math.sin(a) * R).toFloat(), stroke(HAIR, 0.6f)) }
+        sums.filter { it.count > 0 }.forEach { gs ->
+            val a = Math.toRadians(-90.0 + cats.indexOf(gs.g) * 360.0 / cats.size)
+            val fr = 0.35 + 0.55 * (1.0 - gs.level.rank / 3.0)
+            c.drawCircle((cx + Math.cos(a) * R * fr).toFloat(), (cy + Math.sin(a) * R * fr).toFloat(), if (gs.level != Level.INFO) 4.2f else 3f, fill(if (gs.level != Level.INFO) lvlInt(gs.level) else rgInt(gs.g)))
+        }
+        c.drawCircle(cx, cy, 3f, fill(SKY))
+        val cap = "สนามคลื่นรอบจุด"
+        c.drawText(cap, cx - paint(8f).measureText(cap) / 2, cy + R + 12, paint(8f, color = GREY))
+    }
+
+    /** หน้าอินโฟกราฟิกภาพรวม (แนวตั้ง/แนวนอน) + สรุปสั้น + (ถ้าละเอียด) ลำดับเหตุการณ์ · คืนเลขหน้าถัดไป */
+    private fun infoPage(doc: PdfDocument, no: Int, land: Boolean, bluf: List<String>, timeline: Boolean): Int {
+        val W = if (land) 842f else 595f; val H = if (land) 595f else 842f; val M = 42f; val CW = W - 2 * M
+        val p = doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), no).create())
+        val c = p.canvas; val seg = W / 3
+        c.drawRect(0f, 0f, seg, 6f, fill(RED)); c.drawRect(seg, 0f, 2 * seg, 6f, fill(NAVY)); c.drawRect(2 * seg, 0f, W, 6f, fill(SKY))
+        var y = 40f
+        c.drawText("ภาพรวมสนามคลื่น (อินโฟกราฟิก)" + if (land) " — แนวนอน" else "", M, y, paint(15f, true, NAVY)); y += 11
+        c.drawText("สถานะพื้นที่ · ภัยที่ต้องดู · สนามคลื่นรอบจุด", M, y, paint(9f, color = GREY)); y += 14
+        val sums = Groups.summary(true); val lvl = maxLevel()
+        val ih = if (land) 215f else 185f
+        drawInfographic(c, M, y, CW, ih, sums, lvl); y += ih + 14
+        val bl = lay(bullets(bluf.filter { it.isNotBlank() }.ifEmpty { blufAuto() }), paint(10.5f), CW - 24)
+        c.drawRoundRect(RectF(M, y, W - M, y + bl.height + 32f), 7f, 7f, stroke(INK, 1.1f))
+        c.drawText("สรุปสั้น", M + 12, y + 17, paint(10.5f, true)); c.draw(bl, M + 12, y + 25); y += bl.height + 32f + 12
+        if (timeline) {
+            c.drawText("ลำดับเหตุการณ์", M, y + 11, paint(11f, true)); y += 18
+            val fs = sessionFindings()
+            val hp = paint(9f, true, NAVY); c.drawRect(M, y, W - M, y + 16, fill(TINT))
+            val xs = floatArrayOf(M, M + CW * 0.12f, M + CW * 0.55f, M + CW * 0.78f)
+            listOf("เวลา", "สิ่งที่พบ", "ระดับ", "สถานะ").forEachIndexed { i, hh -> c.drawText(hh, xs[i] + 5, y + 11.5f, hp) }
+            y += 16
+            if (fs.isEmpty()) { c.drawText("ไม่พบสิ่งผิดปกติระหว่างการเฝ้าระวัง", M + 5, y + 12, paint(9f, color = GREY)); y += 16 }
+            fs.sortedBy { it.firstSeen }.forEach { f ->
+                if (y + 16 > H - 40) return@forEach
+                c.drawText(tf(f.firstSeen).take(5), xs[0] + 5, y + 11, paint(8.8f, color = GREY))
+                c.draw(lay1("${f.title} · ${f.sub}", paint(8.8f, f.level != Level.INFO), xs[2] - xs[1] - 8), xs[1] + 5, y + 1)
+                chip(c, f.level, xs[2] + 5, y + 1, 8f)
+                c.draw(lay1(status(f), paint(8.5f, color = GREY), W - M - xs[3] - 8), xs[3] + 5, y + 1)
+                y += 16; c.drawLine(M, y, W - M, y, stroke(HAIR, 0.6f))
+            }
+        }
+        doc.finishPage(p); return no + 1
+    }
+
     fun buildPdf(
         ctx: Context, o: MissionOpts, reporter: String, place: String, mission: String,
         bluf: List<String>, assess: List<String>, actions: List<String>, conclusion: String,
@@ -607,6 +704,9 @@ object MissionReport {
             c2.draw(chk, M + 12, yy + 26)
             doc.finishPage(p2)
         }
+        // V7.9.2: หน้าอินโฟกราฟิกภาพรวม (แนวตั้ง + แนวนอน) · โหมดละเอียดเพิ่มลำดับเหตุการณ์
+        if (o.infographic) pageNo = infoPage(doc, pageNo, false, bluf, o.detailed)
+        if (o.landscape) pageNo = infoPage(doc, pageNo, true, bluf, o.detailed)
         if (o.details) pageNo = detailPages(doc, o, pageNo)
 
         // ---------- ภาคผนวก: สิ่งที่เจอทั้งหมด (V6.1) ----------
