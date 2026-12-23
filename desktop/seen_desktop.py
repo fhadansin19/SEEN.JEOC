@@ -278,6 +278,88 @@ class Mic:
 
 mic = Mic()
 
+# ================================================================== RTL-SDR (เสริม) — สเปกตรัมคลื่นวิทยุ
+SDR_BANDS = [
+    ("433.9 MHz · รีโมต/เซนเซอร์", 433.9e6),
+    ("868 MHz · รีโมต (ยุโรป)", 868.0e6),
+    ("915 MHz · รีโมต/โทรมาตร", 915.0e6),
+    ("978 MHz · UAT อากาศยาน", 978.0e6),
+    ("1090 MHz · ADS-B อากาศยาน", 1090.0e6),
+    ("1575 MHz · GPS L1 (รบกวน)", 1575.42e6),
+    ("100.0 MHz · FM (ทดสอบ)", 100.0e6),
+]
+
+
+class Sdr:
+    """อ่านสเปกตรัมจาก RTL-SDR ถ้ามีการต่อ dongle (ไม่บังคับ) — รับอย่างเดียว"""
+    def __init__(self):
+        self.thread = None
+
+    def ensure(self):
+        if self.thread and self.thread.is_alive():
+            return
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
+
+    def _loop(self):
+        import numpy as np  # type: ignore
+        rf = store.rf
+        while True:
+            if not rf["on"]:
+                time.sleep(0.3)
+                continue
+            try:
+                from rtlsdr import RtlSdr  # type: ignore
+            except Exception as e:
+                rf["ok"], rf["on"] = False, False
+                rf["status"] = f"ต้องติดตั้ง pyrtlsdr และวาง rtlsdr.dll ({type(e).__name__})"
+                time.sleep(1)
+                continue
+            dev = None
+            try:
+                dev = RtlSdr()
+                dev.sample_rate = rf["span"]
+                dev.center_freq = rf["center"]
+                dev.gain = "auto"
+                rf["ok"] = True
+                nfft, bins = 2048, 256
+                win = np.hanning(nfft)
+                while rf["on"]:
+                    if abs(dev.center_freq - rf["center"]) > 1:
+                        dev.center_freq = rf["center"]
+                    x = dev.read_samples(256 * 1024)
+                    segs = len(x) // nfft
+                    acc = np.zeros(nfft)
+                    for i in range(segs):
+                        seg = x[i * nfft:(i + 1) * nfft] * win
+                        acc += np.abs(np.fft.fftshift(np.fft.fft(seg))) ** 2
+                    acc /= max(1, segs)
+                    psd = 10 * np.log10(acc / nfft + 1e-12)
+                    step = nfft // bins
+                    sp = [float(psd[i * step:(i + 1) * step].max()) for i in range(bins)]
+                    c = rf["center"] / 1e6
+                    sr = rf["span"] / 1e6
+                    freqs = list(np.linspace(c - sr / 2, c + sr / 2, bins))
+                    pk = int(np.argmax(sp))
+                    rf["spectrum"], rf["freqs"] = sp, freqs
+                    rf["peak"] = {"mhz": round(freqs[pk], 3), "db": round(sp[pk], 1)}
+                    rf["status"] = f"ทำงาน · {c:.3f} MHz · ช่วง {sr:.1f} MHz"
+                    rf["last"] = time.time()
+                    time.sleep(0.25)
+            except Exception as e:
+                rf["ok"], rf["on"] = False, False
+                rf["status"] = f"เปิด RTL-SDR ไม่ได้ — เสียบ dongle แล้วลองใหม่ ({type(e).__name__})"
+            finally:
+                if dev is not None:
+                    try:
+                        dev.close()
+                    except Exception:
+                        pass
+            time.sleep(0.5)
+
+
+sdr = Sdr()
+
 
 async def tick_loop():
     while True:
@@ -350,6 +432,7 @@ def state() -> dict:
         "signals": sorted([sig_row(v, hide) for v in vs], key=lambda r: (-r["level"], -r["rssi"]))[:600],
         "total": len(vs), "ever": len(store.ever),
         "spectrum": store.spectrum, "spec_freqs": store.spec_freqs, "audio_db": store.audio_db, "sound": store.sound,
+        "rf": store.rf, "sdr_bands": [[n, f] for n, f in SDR_BANDS],
         "loc": loc, "mgrs": E.mgrs(loc["lat"], loc["lon"]) if loc else None,
         "events": store.events[:60], "settings": settings, "review": store.review, "baseline": store.baseline is not None,
     }
@@ -360,7 +443,65 @@ def esc(x) -> str:
     return html.escape(str(x if x is not None else ""))
 
 
-def report_html() -> str:
+def infographic_svg(groups, area_lvl) -> str:
+    """อินโฟกราฟิกภาพรวมสนามคลื่น (ฝังในรายงานแนวนอน)"""
+    col = {0: "#4AA8FF", 1: "#8790a0", 2: "#E07A50", 3: "#C8102E"}
+    gmap = {g["key"]: g for g in groups}
+    threat = ["DRONE", "JAM", "TRACKER", "CAMERA"]
+    envk = ["PHONE", "WIFI", "BLE"]
+    W, H = 1040, 250
+    out = [f'<svg viewBox="0 0 {W} {H}" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Leelawadee UI,sans-serif">']
+    out.append(f'<rect x="0" y="0" width="{W}" height="{H}" rx="10" fill="#0E1118"/>')
+    # ป้ายระดับพื้นที่
+    out.append(f'<rect x="16" y="16" width="190" height="218" rx="10" fill="{col[area_lvl]}22" stroke="{col[area_lvl]}"/>')
+    out.append(f'<text x="111" y="70" fill="#9AA3B2" font-size="13" text-anchor="middle">สถานะพื้นที่</text>')
+    out.append(f'<text x="111" y="130" fill="{col[area_lvl]}" font-size="40" font-weight="700" text-anchor="middle">{["ปกติ","ต้องสงสัย","เฝ้าระวัง","เตือน"][area_lvl]}</text>')
+    tot = sum(g["count"] for g in groups if not g["na"])
+    out.append(f'<text x="111" y="185" fill="#F5F7FA" font-size="30" font-weight="700" text-anchor="middle">{tot}</text>')
+    out.append(f'<text x="111" y="208" fill="#9AA3B2" font-size="12" text-anchor="middle">สัญญาณที่พบ</text>')
+    # แท่งภัยที่ต้องดู
+    x0, bw = 240, 560
+    out.append(f'<text x="{x0}" y="36" fill="#C8102E" font-size="13" font-weight="700">ภัยที่ต้องดู</text>')
+    y = 50
+    for k in threat:
+        g = gmap.get(k, {"short": k, "count": 0, "level": 0})
+        frac = min(1.0, g["count"] / 6.0) if g["count"] else 0.02
+        out.append(f'<text x="{x0}" y="{y+14}" fill="#C9D3E0" font-size="13">{g["short"]}</text>')
+        out.append(f'<rect x="{x0+90}" y="{y+2}" width="{bw-90}" height="14" rx="7" fill="#1d222c"/>')
+        out.append(f'<rect x="{x0+90}" y="{y+2}" width="{int((bw-90)*frac)}" height="14" rx="7" fill="{col[g["level"]]}"/>')
+        out.append(f'<text x="{x0+bw+8}" y="{y+14}" fill="#F5F7FA" font-size="13" font-weight="700">{g["count"]}</text>')
+        y += 30
+    # สภาพแวดล้อม
+    out.append(f'<text x="{x0}" y="{y+22}" fill="#4AA8FF" font-size="13" font-weight="700">สภาพแวดล้อมคลื่น</text>')
+    y += 34
+    envmax = max([gmap.get(k, {"count": 0})["count"] for k in envk] + [1])
+    for k in envk:
+        g = gmap.get(k, {"short": k, "count": 0, "level": 0})
+        frac = max(0.02, g["count"] / envmax)
+        out.append(f'<text x="{x0}" y="{y+13}" fill="#C9D3E0" font-size="12">{g["short"]}</text>')
+        out.append(f'<rect x="{x0+90}" y="{y+2}" width="{bw-90}" height="11" rx="5" fill="#1d222c"/>')
+        out.append(f'<rect x="{x0+90}" y="{y+2}" width="{int((bw-90)*frac)}" height="11" rx="5" fill="#4AA8FF"/>')
+        out.append(f'<text x="{x0+bw+8}" y="{y+12}" fill="#9AA3B2" font-size="12">{g["count"]}</text>')
+        y += 24
+    # วงกลมเรดาร์ย่อ
+    cx, cy, R = 930, 125, 95
+    out.append(f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="#0B0D12" stroke="#223049"/>')
+    for rr in (0.4, 0.7, 1.0):
+        out.append(f'<circle cx="{cx}" cy="{cy}" r="{int(R*rr)}" fill="none" stroke="#1b2740"/>')
+    out.append(f'<line x1="{cx-R}" y1="{cy}" x2="{cx+R}" y2="{cy}" stroke="#1b2740"/><line x1="{cx}" y1="{cy-R}" x2="{cx}" y2="{cy+R}" stroke="#1b2740"/>')
+    import math as _m
+    pts = [g for g in groups if g["count"] and not g["na"]]
+    for i, g in enumerate(pts[:12]):
+        ang = i / max(1, len(pts)) * 2 * _m.pi
+        rad = R * (0.35 + 0.6 * (1 - min(1, g["level"] / 3)))
+        px, py = cx + rad * _m.cos(ang), cy + rad * _m.sin(ang)
+        out.append(f'<circle cx="{px:.0f}" cy="{py:.0f}" r="5" fill="{col[g["level"]]}"/>')
+    out.append(f'<text x="{cx}" y="{cy+R+22}" fill="#9AA3B2" font-size="11" text-anchor="middle">สนามคลื่นรอบจุด</text>')
+    out.append('</svg>')
+    return "".join(out)
+
+
+def report_html(land: bool = False) -> str:
     now = time.time()
     s = settings
     loc = store.loc
@@ -415,9 +556,13 @@ def report_html() -> str:
     short = '<div class="warn">หมายเหตุ: ระยะเวลาสแกนสั้น (ไม่ถึง 5 นาที) — ผลอาจยังไม่ครบ</div>' if dur < 5 else ""
     bluf = "".join(f"<li>{esc(b)}</li>" for b in store.bluf())
     cls = esc(s.get("classification") or "")
+    area_lvl, _ = store.area([f for f in store.log.values() if f["level"] > E.INFO])
+    info = f'<h2>ภาพรวมสนามคลื่น (อินโฟกราฟิก)</h2><div class="info">{infographic_svg(groups, area_lvl)}</div>' if land else ""
+    page_size = "A4 landscape" if land else "A4"
     return f"""<!doctype html><html lang="th"><head><meta charset="utf-8"><title>รายงาน SEEN.JEOC Desktop</title>
 <style>
-@page{{size:A4;margin:14mm}}body{{font-family:"Leelawadee UI","Segoe UI",Tahoma,sans-serif;color:#1b1f27;font-size:11pt;margin:0;padding:18px;background:#fff}}
+@page{{size:{page_size};margin:12mm}}body{{font-family:"Leelawadee UI","Segoe UI",Tahoma,sans-serif;color:#1b1f27;font-size:11pt;margin:0;padding:18px;background:#fff}}
+.info{{margin:8px 0;border:1px solid #d7dde8;border-radius:10px;overflow:hidden}}
 .flag{{display:flex;height:5px;margin-bottom:10px}}.flag i{{flex:1}}.flag i:nth-child(1){{background:#E5141E}}.flag i:nth-child(2){{background:#14213D}}.flag i:nth-child(3){{background:#4AA8FF}}
 .hd{{display:flex;align-items:center;gap:12px;font-size:9.5pt;color:#5b6372}}.hd img{{height:52px}}.hd .r{{margin-left:auto;text-align:right}}
 h1{{font-size:17pt;color:#14213D;border-bottom:2px solid #14213D;padding-bottom:4px;margin:10px 0 6px}}h2{{font-size:12.5pt;color:#14213D;margin:14px 0 6px}}h3{{font-size:10.5pt;color:#14213D;margin:10px 0 4px}}
@@ -430,7 +575,7 @@ tr.sec td{{background:#eef2f9;color:#14213D;font-weight:700}}tr.sec.t td{{backgr
 .bar{{position:sticky;top:0;background:#14213D;padding:8px;text-align:right;margin:-18px -18px 12px}}.bar button{{font:inherit;background:#4AA8FF;border:0;border-radius:8px;padding:7px 16px;font-weight:700;cursor:pointer}}
 @media print{{.bar{{display:none}}body{{padding:0}}}}
 </style></head><body>
-<div class="bar"><button onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div>
+<div class="bar"><a href="/report{'' if land else '?o=land'}" style="color:#A9D3FF;margin-right:14px;font-size:9.5pt">{'↕ สลับเป็นแนวตั้ง' if land else '↔ สลับเป็นแนวนอน + อินโฟกราฟิก'}</a><button onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div>
 <div class="flag"><i></i><i></i><i></i></div>
 <div class="hd"><img src="/logo.png" alt=""><div><b style="color:#1b1f27;font-size:11pt">{esc(s.get("unit"))}</b><br>{cls or "ใช้ภายในหน่วย"}</div>
 <div class="r">SEEN.JEOC Desktop V{E.VERSION}<br>{time.strftime("%d/%m/%Y %H:%M", time.localtime(now))}</div></div>
@@ -439,6 +584,7 @@ tr.sec td{{background:#eef2f9;color:#14213D;font-weight:700}}tr.sec.t td{{backgr
 <div class="meta">บริบท: {mode} · พบสัญญาณ {len(store.ever)} รายการ{(" · พิกัด " + f"{loc['lat']:.5f}, {loc['lon']:.5f}" + (" · MGRS " + mg if mg else "")) if loc else " · ไม่มีพิกัด"} · เครื่องรับ: คอมพิวเตอร์ (Wi‑Fi/Bluetooth/ไมค์)</div>
 {short}
 <div class="bluf"><b>สรุปสั้น</b><ul>{bluf}</ul></div>
+{info}
 <h2>1. สรุปตามกลุ่มคลื่น</h2>
 <table><tr><th style="width:26%">กลุ่มคลื่น</th><th style="width:8%">จำนวน</th><th style="width:14%">ระดับสูงสุด</th><th>หมายเหตุ</th></tr>
 <tr class="sec t"><td colspan="4">ภัยที่ต้องดู</td></tr>{rows_t}<tr class="sec"><td colspan="4">สภาพแวดล้อมคลื่น (ข้อมูลประกอบ)</td></tr>{rows_e}</table>
@@ -507,7 +653,8 @@ class H(BaseHTTPRequestHandler):
             LAST_SEEN["t"] = time.time()
             self.send(json.dumps(state(), ensure_ascii=False, default=str))
         elif p == "/report":
-            self.send(report_html(), "text/html; charset=utf-8")
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            self.send(report_html(land=(qs.get("o", [""])[0] == "land")), "text/html; charset=utf-8")
         elif p == "/api/csv":
             name = f"SEEN_JEOC_Desktop_{time.strftime('%Y%m%d_%H%M')}.csv"
             self.send(csv_text(), "text/csv; charset=utf-8", extra={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -544,6 +691,18 @@ class H(BaseHTTPRequestHandler):
                 store.review[fid] = v
             else:
                 store.review.pop(fid, None)
+        elif p == "/api/sdr":
+            if "center" in body:
+                c = float(body["center"])
+                store.rf["center"] = c * 1e6 if c < 1e6 else c
+            if "span" in body:
+                store.rf["span"] = max(0.25e6, float(body["span"]))
+            if "on" in body:
+                store.rf["on"] = bool(body["on"])
+                if not store.rf["on"]:
+                    store.rf["status"], store.rf["ok"] = "ปิด", False
+                else:
+                    sdr.ensure()
         elif p == "/api/baseline":
             with store.lock:
                 store.baseline = None if store.baseline is not None else set(store.sigs.keys())
@@ -616,7 +775,9 @@ def _selftest():
     time.sleep(8)
     st = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state").read())
     rep = urllib.request.urlopen(f"http://127.0.0.1:{port}/report").read()
+    rep_l = urllib.request.urlopen(f"http://127.0.0.1:{port}/report?o=land").read()
     ui = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read()
+    print("SELFTEST landscape report bytes:", len(rep_l), "has svg:", b"<svg" in rep_l)
     print("SELFTEST status:", json.dumps(st["status"], ensure_ascii=False))
     print("SELFTEST groups:", len(st["groups"]), "report bytes:", len(rep), "ui bytes:", len(ui))
     import engine  # noqa
@@ -633,6 +794,8 @@ def _selftest():
         except Exception as e:
             raise RuntimeError(f"winrt: {e}")
     assert len(st["groups"]) == 10 and len(ui) > 5000 and len(rep) > 2000
+    assert b"<svg" in rep_l and len(rep_l) > len(rep) - 500
+    assert "rf" in st and "sdr_bands" in st
     print("SELFTEST PASS")
 
 
@@ -647,6 +810,7 @@ def main():
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=run_async, daemon=True).start()
+    sdr.ensure()
     if "--demo" in sys.argv:
         import demo
         demo.run(store)

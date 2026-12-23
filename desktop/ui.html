@@ -7,110 +7,134 @@
 <link rel="icon" href="/logo.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{--bg:#0B0D12;--panel:#111319;--card:#171B24;--line:#242A36;--text:#F5F7FA;--dim:#9AA3B2;--muted:#7C8594;
---sky:#4AA8FF;--red:#E5141E;--danger:#FF4D57;--warn:#FF8A8F;--gold:#D4AF61;--sus:#E6EAF2}
+:root{--bg:#0A0C11;--panel:#0F121A;--card:#141926;--card2:#111523;--line:#232B3A;--text:#F3F6FB;--dim:#9AA6B8;--muted:#6F7B8E;
+--sky:#4AA8FF;--cyan:#39E6E0;--red:#E5141E;--danger:#FF4D57;--warn:#FFA24D;--gold:#E9C46A;--green:#56E39F;--sus:#E6EAF2;--violet:#9D7BFF}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI","Leelawadee UI",Tahoma,sans-serif;font-size:14px}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI","Leelawadee UI",Tahoma,sans-serif;font-size:14px;overflow:hidden}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(1200px 700px at 70% -10%,rgba(74,168,255,.06),transparent 60%),radial-gradient(900px 600px at 0% 110%,rgba(57,230,224,.05),transparent 55%);pointer-events:none;z-index:0}
 button{font:inherit;cursor:pointer}
-.flag{display:flex;height:3px}.flag i{flex:1}.flag i:nth-child(1){background:#E5141E}.flag i:nth-child(2){background:#1F4FD1}.flag i:nth-child(3){background:#4AA8FF}
-#app{display:grid;grid-template-columns:232px 1fr;height:calc(100% - 3px)}
-aside{background:#08090D;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px}
-.brand{display:flex;gap:10px;align-items:center;padding:0 6px 16px}
-.brand img{width:40px;height:48px;object-fit:contain}
-.brand b{font-size:17px;letter-spacing:.4px}.brand small{display:block;color:var(--dim);font-size:11px}
-.badge{font-size:10px;font-weight:700;color:var(--bg);background:var(--gold);padding:1px 6px;border-radius:5px;vertical-align:middle}
-nav button{display:flex;align-items:center;gap:11px;width:100%;border:0;background:transparent;color:var(--dim);padding:11px 12px;border-radius:12px;margin-bottom:3px;font-size:14px;text-align:left}
-nav button:hover{background:#121722;color:var(--text)}
-nav button.on{background:#15263B;color:var(--sky);font-weight:600}
+.flag{display:flex;height:3px;position:relative;z-index:2}.flag i{flex:1}.flag i:nth-child(1){background:#E5141E}.flag i:nth-child(2){background:#1F4FD1}.flag i:nth-child(3){background:#4AA8FF}
+#app{display:grid;grid-template-columns:230px 1fr;height:calc(100% - 3px);position:relative;z-index:1}
+aside{background:#070910;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px}
+.brand{display:flex;gap:10px;align-items:center;padding:2px 6px 16px}
+.brand img{width:38px;height:46px;object-fit:contain}
+.brand b{font-size:17px;letter-spacing:.5px}.brand small{display:block;color:var(--dim);font-size:11px;margin-top:1px}
+.badge{font-size:10px;font-weight:700;color:#0A0C11;background:linear-gradient(90deg,var(--gold),#F2D89A);padding:1px 6px;border-radius:5px;vertical-align:middle}
+nav button{display:flex;align-items:center;gap:11px;width:100%;border:0;background:transparent;color:var(--dim);padding:11px 12px;border-radius:11px;margin-bottom:2px;font-size:14px;text-align:left;position:relative}
+nav button:hover{background:#0E1626;color:var(--text)}
+nav button.on{background:linear-gradient(90deg,#16263c,#111a2b);color:var(--sky);font-weight:600}
+nav button.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--sky)}
 nav svg{flex:none}
-.side-foot{margin-top:auto;font-size:11px;color:var(--muted);padding:8px 6px;line-height:1.6}
+.side-foot{margin-top:auto;font-size:11px;color:var(--muted);padding:10px 6px;line-height:1.6;border-top:1px solid var(--line)}
 main{display:flex;flex-direction:column;min-width:0}
-header{display:flex;align-items:center;gap:14px;padding:14px 24px;border-bottom:1px solid var(--line)}
-header h1{margin:0;font-size:20px}
-.mission{color:var(--dim);font-size:12.5px;font-family:Consolas,monospace}
+header{display:flex;align-items:center;gap:14px;padding:13px 26px;border-bottom:1px solid var(--line);background:rgba(10,12,17,.6)}
+header h1{margin:0;font-size:20px;letter-spacing:.3px}
+.mission{color:var(--dim);font-size:12px;font-family:Consolas,monospace;margin-top:2px}
 .sp{flex:1}
-.pill{font-size:12px;color:#A9D3FF;background:#141A25;border:1px solid #2C4466;padding:6px 12px;border-radius:999px;display:flex;gap:6px;align-items:center}
-.pill.on{color:var(--gold);border-color:rgba(212,175,97,.55)}
+.pill{font-size:12px;color:#A9D3FF;background:#111a27;border:1px solid #27405f;padding:6px 12px;border-radius:999px;display:flex;gap:6px;align-items:center}
+.pill.on{color:var(--gold);border-color:rgba(233,196,106,.55);background:#1a1710}
 .btn{border:0;border-radius:999px;padding:9px 18px;font-weight:700;min-height:38px}
-.btn.go{background:var(--sky);color:var(--bg)}.btn.stop{background:var(--red);color:#fff}
+.btn.go{background:linear-gradient(90deg,var(--sky),#3EDDE0);color:#07131f}.btn.stop{background:var(--red);color:#fff}
 .btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--line);font-weight:500}
 .rec{color:var(--danger);font-weight:700;font-size:12px;display:flex;gap:6px;align-items:center}
-.rec i{width:7px;height:7px;border-radius:50%;background:var(--danger);display:inline-block}
-#view{flex:1;overflow:auto;padding:20px 24px 28px}
+.rec i{width:7px;height:7px;border-radius:50%;background:var(--danger);display:inline-block;animation:bl 1.1s infinite}
+@keyframes bl{50%{opacity:.25}}
+#view{flex:1;overflow:auto;padding:18px 26px 30px}
 .grid{display:grid;gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
-.h2{font-size:15px;font-weight:600;margin:4px 0 10px;display:flex;align-items:center;gap:8px}
+.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.h2{font-size:15px;font-weight:600;margin:2px 0 11px;display:flex;align-items:center;gap:8px}
 .h2 small{font-weight:400;color:var(--dim);font-size:12px;margin-left:auto}
-.banner{display:flex;align-items:center;gap:16px;border-radius:18px;padding:16px 20px;border:1px solid}
-.banner .t{font-size:26px;font-weight:700;line-height:1.1}
-.banner .s{font-size:13px;opacity:.85;margin-top:2px}
+.banner{display:flex;align-items:center;gap:18px;border-radius:18px;padding:18px 22px;border:1px solid;position:relative;overflow:hidden}
+.banner .t{font-size:28px;font-weight:800;line-height:1.05}
+.banner .s{font-size:13px;opacity:.85;margin-top:3px}
 .b0{background:rgba(74,168,255,.08);border-color:rgba(74,168,255,.35);color:#A9D3FF}
 .b1{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.3);color:var(--sus)}
-.b2{background:rgba(255,138,143,.10);border-color:rgba(255,138,143,.4);color:var(--warn)}
+.b2{background:rgba(255,162,77,.10);border-color:rgba(255,162,77,.45);color:var(--warn)}
 .b3{background:rgba(229,20,30,.16);border-color:var(--danger);color:#fff}
-.sensors{display:flex;gap:8px;flex-wrap:wrap}
-.sens{display:flex;gap:7px;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:7px 12px;font-size:12.5px;color:var(--muted)}
-.sens.ok{color:var(--sky);border-color:#2C4466;background:#111b29}
-.sens .st{color:var(--dim);font-size:11.5px}
-.groups{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.tile{background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;text-align:left;color:var(--text);min-height:84px}
-.tile:hover{border-color:#3a4252}.tile.sel{border-color:var(--sky);background:#132033}
-.tile .top{display:flex;align-items:center}.tile .n{margin-left:auto;font-size:20px;font-weight:700}
-.tile .nm{font-size:12.5px;margin-top:4px}.tile .lv{font-size:11px;color:var(--muted);display:flex;gap:6px;align-items:center}
-.new{font-size:10px;font-weight:700;color:var(--gold);border:1px solid rgba(212,175,97,.6);border-radius:5px;padding:0 4px}
-.fcard{display:flex;gap:12px;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
+.b3::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 14px,rgba(255,77,87,.06) 14px,rgba(255,77,87,.06) 28px)}
+.sensors{display:flex;gap:9px;flex-wrap:wrap}
+.sens{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:9px 13px;font-size:12.5px;color:var(--muted)}
+.sens.ok{color:var(--sky);border-color:#27405f;background:#0e1a29}
+.sens .dot{width:8px;height:8px;border-radius:50%;background:#394150}.sens.ok .dot{background:var(--sky);box-shadow:0 0 7px var(--sky)}
+.sens .st{color:var(--dim);font-size:11px}
+.groups{display:grid;grid-template-columns:repeat(5,1fr);gap:11px}
+@media(max-width:1300px){.groups{grid-template-columns:repeat(4,1fr)}}
+.tile{background:linear-gradient(180deg,#131a28,#0f1420);border:1.5px solid var(--line);border-radius:15px;padding:13px 14px;text-align:left;color:var(--text);min-height:104px;transition:.12s;position:relative;overflow:hidden}
+.tile:hover{border-color:#3a4a64;transform:translateY(-2px)}.tile.sel{border-color:var(--sky);background:linear-gradient(180deg,#14243a,#101a2b);box-shadow:0 0 0 1px var(--sky) inset}
+.tile .top{display:flex;align-items:center;gap:8px}.tile .n{margin-left:auto;font-size:26px;font-weight:800;letter-spacing:.5px}
+.tile .nm{font-size:13px;margin-top:9px;font-weight:600}.tile .lv{font-size:11px;color:var(--muted);display:flex;gap:6px;align-items:center;margin-top:3px}
+.tile .note{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.4;max-height:30px;overflow:hidden}
+.new{font-size:10px;font-weight:700;color:var(--gold);border:1px solid rgba(233,196,106,.6);border-radius:5px;padding:0 4px}
+.drawer{margin-top:13px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#0f1623,#0c1119);padding:16px;display:grid;grid-template-columns:300px 1fr;gap:18px}
+.illus{background:radial-gradient(circle at 50% 40%,#13233a,#0b1017);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:220px}
+.illus svg{width:170px;height:130px}
+.illus .cap{font-size:13px;color:var(--dim);text-align:center}
+.illus .big{font-size:30px;font-weight:800}
+.fcard{display:flex;gap:12px;align-items:stretch;background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:9px}
 .fcard .bar{width:4px;border-radius:3px;flex:none}
-.fcard .ic{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
-.fcard .tt{font-weight:600;font-size:14.5px}.fcard .sb{font-size:12px;color:var(--dim);margin-top:2px;line-height:1.45}
+.fcard .ic{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+.fcard .tt{font-weight:700;font-size:14.5px}.fcard .sb{font-size:12px;color:var(--dim);margin-top:2px;line-height:1.45}
 .fcard .rt{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
 .lvb{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
-.L3{background:var(--red);color:#fff}.L2{background:rgba(255,138,143,.15);color:var(--warn)}.L1{background:rgba(255,255,255,.14);color:var(--sus)}.L0{background:rgba(74,168,255,.14);color:#A9D3FF}
+.L3{background:var(--red);color:#fff}.L2{background:rgba(255,162,77,.16);color:var(--warn)}.L1{background:rgba(255,255,255,.14);color:var(--sus)}.L0{background:rgba(74,168,255,.14);color:#A9D3FF}
 .mut{color:var(--muted);font-size:11.5px}
 .mono{font-family:Consolas,monospace}
-.conf{display:flex;align-items:center;gap:9px;margin-top:7px}
-.cbar{flex:1;max-width:170px;height:7px;background:#1d222c;border-radius:4px;overflow:hidden}.cbar i{display:block;height:100%;border-radius:4px;transition:width .3s}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--panel);color:var(--dim);border-radius:999px;padding:6px 13px;font-size:12.5px}
-.chip.on{background:var(--sky);border-color:var(--sky);color:var(--bg);font-weight:600}
+.chip.on{background:var(--sky);border-color:var(--sky);color:#07131f;font-weight:600}
+.conf{display:flex;align-items:center;gap:9px;margin-top:7px}
+.cbar{flex:1;max-width:180px;height:7px;background:#1d222c;border-radius:4px;overflow:hidden}.cbar i{display:block;height:100%;border-radius:4px;transition:width .3s}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 th{text-align:left;color:var(--dim);font-weight:600;padding:8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
-td{padding:7px 8px;border-bottom:1px solid #1d222c;vertical-align:top}
+td{padding:7px 8px;border-bottom:1px solid #1b2130;vertical-align:top}
 tr.t3 td:first-child{border-left:3px solid var(--danger)}tr.t2 td:first-child{border-left:3px solid var(--warn)}tr.t1 td:first-child{border-left:3px solid #fff}
-.bars{display:inline-block;width:70px;height:6px;background:#1d222c;border-radius:3px;vertical-align:middle;overflow:hidden}.bars i{display:block;height:100%;background:var(--sky)}
+.bars{display:inline-block;width:74px;height:6px;background:#1d222c;border-radius:3px;vertical-align:middle;overflow:hidden}.bars i{display:block;height:100%;background:var(--sky)}
 input,select,textarea{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
 label.f{display:block;font-size:12.5px;color:var(--dim);margin:10px 0 4px}
 .row{display:flex;gap:10px;align-items:center}
-.two{display:grid;grid-template-columns:1.45fr 1fr;gap:14px}
-.ev{font-size:12px;padding:6px 0;border-bottom:1px solid #1d222c;color:var(--dim)}.ev b{color:var(--text);font-weight:500}
+.two{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:1250px){.cols{grid-template-columns:repeat(2,1fr)}}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 10px;min-height:120px}
+.col h3{margin:0 0 9px;font-size:13px;display:flex;align-items:center;gap:7px}.col .cnt{margin-left:auto;font-weight:800;font-size:16px}
+.ev{font-size:12px;padding:6px 0;border-bottom:1px solid #1b2130;color:var(--dim)}.ev b{color:var(--text);font-weight:500}
 .btag{font-size:10px;font-weight:700;border:1px solid;border-radius:5px;padding:1px 6px;margin-right:2px}
-.tog{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #1d222c}
-.tog .x{margin-left:auto}
-.sw{width:42px;height:24px;border-radius:12px;background:#2a303c;position:relative;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#cfd6e0;transition:.15s}
-.sw.on{background:var(--sky)}.sw.on::after{left:21px;background:#fff}
-.note{background:rgba(212,175,97,.08);border:1px solid rgba(212,175,97,.35);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.55}
+.tog{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #1b2130}.tog .x{margin-left:auto}
+.sw{width:44px;height:25px;border-radius:13px;background:#2a303c;position:relative;border:0}.sw::after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:#cfd6e0;transition:.15s}
+.sw.on{background:var(--sky)}.sw.on::after{left:22px;background:#fff}
+.note{background:rgba(233,196,106,.07);border:1px solid rgba(233,196,106,.32);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.55}
 .danger{background:rgba(229,20,30,.10);border:1px solid rgba(255,77,87,.4);border-radius:12px;padding:10px 12px;font-size:12.5px}
-.mapwrap{display:grid;grid-template-columns:1fr 340px;gap:14px}
-#map{height:calc(100vh - 165px);min-height:440px;border-radius:14px;border:1px solid var(--line)}
-.mapwrap .card{height:calc(100vh - 165px);min-height:440px}
-.leaflet-container{background:#0E121A}
-.dkmap{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) grayscale(.1)}
-.leaflet-control-attribution{background:rgba(11,13,18,.7)!important;color:#7C8594!important}.leaflet-control-attribution a{color:#9AA3B2!important}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9999}
-.modal .box{width:520px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px}
-.warm{display:flex;align-items:center;gap:14px}
+.hudwrap{display:grid;grid-template-columns:1fr 360px;gap:16px}
+#radar{width:100%;display:block;border-radius:16px;border:1px solid var(--line);background:radial-gradient(circle at 50% 50%,#0c1420,#080b11)}
+.hudside{display:flex;flex-direction:column;gap:12px;min-height:0}
+.leg{display:flex;flex-wrap:wrap;gap:7px}.leg span{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim)}.leg i{width:9px;height:9px;border-radius:50%}
+.mapwrap{display:grid;grid-template-columns:1fr 330px;gap:14px}
+#map{height:calc(100vh - 180px);min-height:430px;border-radius:14px;border:1px solid var(--line);position:relative}
+.mapwrap .card{height:calc(100vh - 180px);min-height:430px;overflow:auto}
+.leaflet-container{background:#0A0F17}
+.dkmap{filter:invert(1) hue-rotate(185deg) brightness(.9) contrast(.92) grayscale(.12)}
+.leaflet-control-attribution{background:rgba(10,12,17,.7)!important;color:#6F7B8E!important}.leaflet-control-attribution a{color:#9AA6B8!important}
+.sweep{position:absolute;inset:0;z-index:450;pointer-events:none;border-radius:14px;overflow:hidden}
+.sweep::before{content:"";position:absolute;left:50%;top:50%;width:150%;height:150%;transform-origin:0 0;background:conic-gradient(from 0deg,rgba(57,230,224,.33),transparent 32%);animation:rsw 4s linear infinite}
+@keyframes rsw{to{transform:rotate(360deg)}}
+canvas{width:100%;display:block}
+.empty{color:var(--muted);text-align:center;padding:34px 10px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;z-index:9999}
+.modal .box{width:540px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px}
 .spin{width:28px;height:28px;border-radius:50%;border:3px solid #23344F;border-top-color:var(--sky);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-canvas{width:100%;display:block}
-.empty{color:var(--muted);text-align:center;padding:30px 10px}
+.kpi{display:flex;gap:10px;flex-wrap:wrap}
+.kpi .k{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:11px 13px}
+.kpi .k b{font-size:24px;font-weight:800;display:block}.kpi .k span{font-size:11.5px;color:var(--dim)}
 </style>
 </head>
 <body>
 <div class="flag"><i></i><i></i><i></i></div>
 <div id="app">
   <aside>
-    <div class="brand"><img src="/logo.png" alt="ตราหน่วย"><div><b>SEEN.JEOC</b> <span class="badge" id="ver">V7.9</span><small>Desktop · รับสัญญาณอย่างเดียว</small></div></div>
+    <div class="brand"><img src="/logo.png" alt="ตราหน่วย"><div><b>SEEN.JEOC</b> <span class="badge" id="ver">V7.9.1</span><small>Desktop · รับสัญญาณอย่างเดียว</small></div></div>
     <nav id="nav"></nav>
-    <div class="side-foot">ตรวจด้วย Wi‑Fi / Bluetooth / ไมโครโฟน ของคอมพิวเตอร์เครื่องนี้<br>ไม่ส่งคลื่น · ไม่ต้องต่อมือถือ</div>
+    <div class="side-foot">ตรวจด้วย Wi‑Fi / Bluetooth / ไมโครโฟน / RTL‑SDR ของคอมพิวเตอร์เครื่องนี้<br>ไม่ส่งคลื่น · ไม่ต้องต่อมือถือ</div>
   </aside>
   <main>
     <header>
@@ -129,12 +153,12 @@ canvas{width:100%;display:block}
 const I={
  home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v9h14v-9"/>',
  detect:'<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/>',
- list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/>',
+ list:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="3" x2="12" y2="7"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="3" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="21" y2="12"/>',
  mic:'<rect x="9.2" y="3" width="5.6" height="10.5" rx="2.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><line x1="12" y1="17.5" x2="12" y2="21"/>',
  map:'<path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.4"/>',
+ sig:'<path d="M3 10.5 11 2.5l10.5 10.5L13 21.5z"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/>',
  doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><line x1="9" y1="12" x2="16" y2="12"/><line x1="9" y1="16" x2="16" y2="16"/>',
  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
- sig:'<path d="M3 10.5 11 2.5l10.5 10.5L13 21.5z"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/>',
  PHONE:'<rect x="7" y="2" width="10" height="20" rx="2.6"/><line x1="10.3" y1="18.6" x2="13.7" y2="18.6"/>',
  DRONE:'<circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="18" r="2.4"/><rect x="9" y="9" width="6" height="6" rx="1.4"/><line x1="7.8" y1="7.8" x2="10" y2="10"/><line x1="16.2" y1="7.8" x2="14" y2="10"/><line x1="7.8" y1="16.2" x2="10" y2="14"/><line x1="16.2" y1="16.2" x2="14" y2="14"/>',
  JAM:'<path d="M3 12a9 9 0 0 1 18 0"/><path d="M6.5 12a5.5 5.5 0 0 1 11 0"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><line x1="4" y1="20" x2="20" y2="4"/>',
@@ -147,21 +171,38 @@ const I={
  UNKNOWN:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7v.5"/><circle cx="12" cy="17" r=".9" fill="currentColor"/>',
  warn:'<path d="M12 3l9 16H3z"/><line x1="12" y1="10" x2="12" y2="14"/><circle cx="12" cy="16.6" r=".9" fill="currentColor"/>',
  ok:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+ sat:'<rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><line x1="4" y1="4" x2="8" y2="8"/><line x1="16" y1="16" x2="20" y2="20"/><path d="M15 6a4 4 0 0 1 3 3"/>',
 };
+// ภาพประกอบใหญ่ต่อประเภท (viewBox 0 0 120 86)
+const ILLUS={
+ WIFI:'<rect x="34" y="40" width="52" height="30" rx="5"/><circle cx="46" cy="55" r="2.5" fill="currentColor"/><line x1="56" y1="55" x2="78" y2="55"/><path d="M44 30a28 28 0 0 1 32 0" opacity=".8"/><path d="M50 36a18 18 0 0 1 20 0" opacity=".8"/><line x1="46" y1="70" x2="46" y2="78"/><line x1="74" y1="70" x2="74" y2="78"/>',
+ PHONE:'<rect x="44" y="12" width="32" height="62" rx="7"/><line x1="55" y1="66" x2="65" y2="66"/><rect x="50" y="20" width="20" height="36" rx="2" opacity=".5"/>',
+ DRONE:'<circle cx="34" cy="26" r="9"/><circle cx="86" cy="26" r="9"/><circle cx="34" cy="60" r="9"/><circle cx="86" cy="60" r="9"/><rect x="50" y="37" width="20" height="12" rx="3"/><line x1="41" y1="33" x2="52" y2="40"/><line x1="79" y1="33" x2="68" y2="40"/><line x1="41" y1="53" x2="52" y2="46"/><line x1="79" y1="53" x2="68" y2="46"/>',
+ CAMERA:'<rect x="30" y="30" width="44" height="30" rx="5"/><path d="M74 38l16-8v26l-16-8"/><circle cx="46" cy="45" r="7"/><circle cx="46" cy="45" r="2.5" fill="currentColor"/>',
+ TRACKER:'<circle cx="60" cy="40" r="22"/><circle cx="60" cy="40" r="6" fill="currentColor"/><path d="M60 62v12"/><path d="M44 74h32" opacity=".6"/>',
+ BLE:'<path d="M48 26l24 24-12 12V14l12 12-24 24"/><circle cx="60" cy="40" r="30" opacity=".25"/>',
+ CELL:'<line x1="60" y1="30" x2="60" y2="78"/><path d="M48 24a16 16 0 0 1 24 0"/><path d="M41 17a26 26 0 0 1 38 0"/><line x1="50" y1="78" x2="70" y2="78"/><circle cx="60" cy="26" r="3" fill="currentColor"/>',
+ AIR:'<path d="M54 14c0-3 2-5 6-5s6 2 6 5v24l34 18v8l-34-8v18l9 7v6l-15-5-15 5v-6l9-7V48l-34 8v-8l34-18z"/>',
+ JAM:'<path d="M20 50a40 40 0 0 1 80 0" opacity=".5"/><path d="M34 50a26 26 0 0 1 52 0" opacity=".7"/><circle cx="60" cy="50" r="5" fill="currentColor"/><line x1="24" y1="74" x2="96" y2="20" stroke-width="3"/>',
+ UNKNOWN:'<circle cx="60" cy="40" r="26"/><path d="M53 33a7 7 0 1 1 10 6.5c-2 1-3 2.5-3 4.5v2"/><circle cx="60" cy="54" r="2.5" fill="currentColor"/>',
+};
+const ILLUS_CAP={WIFI:'เราเตอร์ / จุดกระจาย Wi‑Fi',PHONE:'โทรศัพท์มือถือ / ฮอตสปอต',DRONE:'โดรน / รีโมตบังคับ',CAMERA:'กล้อง IP / อุปกรณ์ดักฟัง',TRACKER:'แท็กติดตาม (AirTag/SmartTag/Tile)',BLE:'อุปกรณ์ Bluetooth ส่วนตัว',CELL:'เสาสัญญาณโทรศัพท์',AIR:'อากาศยาน (ADS‑B)',JAM:'การรบกวนสัญญาณ / GNSS',UNKNOWN:'สัญญาณไม่ทราบประเภท'};
 const svg=(k,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]||''}</svg>`;
+const illus=(k)=>`<svg viewBox="0 0 120 86" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ILLUS[k]||ILLUS.UNKNOWN}</svg>`;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LV=['ปกติ','ต้องสงสัย','เฝ้าระวัง','เตือน'];
-const BAR=['#4AA8FF','#FFFFFF','#FF8A8F','#FF4D57'];
-const ICBG=[['#1A2433','#4AA8FF'],['#FFFFFF','#0B0D12'],['#FF8A8F','#0B0D12'],['#E5141E','#FFFFFF']];
-const PAGES=[['home','ภาพรวม','home'],['detect','สิ่งที่ตรวจพบ','detect'],['signals','สัญญาณทั้งหมด','list'],['sound','เสียง','mic'],['map','แผนที่','map'],['sig','คลังลายเซ็น','sig'],['report','รายงาน','doc'],['settings','ตั้งค่า','gear']];
-let S=null,page='home',sel=null,filt='all',q='',mapObj=null,mapLayer=null,dirtySig=false;
-const BTAG={DRONE:['โดรน','#FF8A8F'],JAM:['รบกวน','#FF8A8F'],TRACKER:['ติดตาม','#D4AF61'],CAMERA:['กล้อง','#D4AF61'],PHONE:['มือถือ','#4AA8FF'],OTHER:['','']};
+const BAR=['#4AA8FF','#FFFFFF','#FFA24D','#FF4D57'];
+const GC={DRONE:'#FF4D57',JAM:'#FF8A8F',TRACKER:'#E9C46A',CAMERA:'#FFA24D',PHONE:'#4AA8FF',WIFI:'#39E6E0',BLE:'#9D7BFF',CELL:'#7C8594',AIR:'#56E39F',UNKNOWN:'#6F7B8E'};
+const ICBG=[['#15233a','#4AA8FF'],['#FFFFFF','#0B0D12'],['#3a2a16','#FFA24D'],['#E5141E','#FFFFFF']];
+const BTAG={DRONE:['โดรน','#FF8A8F'],JAM:['รบกวน','#FF8A8F'],TRACKER:['ติดตาม','#E9C46A'],CAMERA:['กล้อง','#FFA24D'],PHONE:['มือถือ','#4AA8FF'],OTHER:['','']};
+const PAGES=[['home','ภาพรวม','home'],['detect','สิ่งที่ตรวจพบ','detect'],['signals','สัญญาณทั้งหมด','list'],['sound','เสียง / SDR','mic'],['map','แผนที่','map'],['sig','คลังลายเซ็น','sig'],['report','รายงาน','doc'],['settings','ตั้งค่า','gear']];
+let S=null,page='home',sel=null,filt='all',q='',mapObj=null,mapLayer=null,ringLayer=null,mapTheme='dark',tileObj=null,dirtySig=false,raf=0;
 const post=(p,b={})=>fetch(p,{method:'POST',headers:{'Content-Type':'application/json','X-Seen':'1'},body:JSON.stringify(b)});
 const hhmmss=s=>{s=Math.max(0,Math.floor(s));return [s/3600|0,(s/60|0)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':')};
 const tm=t=>new Date(t*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
 
 function renderNav(){document.getElementById('nav').innerHTML=PAGES.map(([k,n,ic])=>`<button class="${page===k?'on':''}" onclick="go('${k}')">${svg(ic,19)}${n}</button>`).join('')}
-function go(p){page=p;renderNav();document.getElementById('title').textContent=PAGES.find(x=>x[0]===p)[1];render(true)}
+function go(p){stopRadar();page=p;sel=null;renderNav();document.getElementById('title').textContent=PAGES.find(x=>x[0]===p)[1];render(true)}
 
 function fcard(f,actions=false){
   const [bg,fg]=ICBG[f.level];
@@ -184,100 +225,226 @@ function rev(id,v){post('/api/review',{id,v:S.review[id]===v?null:v}).then(poll)
 
 function tiles(){
   return `<div class="groups">${S.groups.map(g=>{
-    const col=g.count&&g.level?BAR[g.level]:(g.count?'#C9D3E0':'#5B6372');
-    return `<button class="tile ${sel===g.key?'sel':''}" style="${g.count&&g.level>=2?'border-color:rgba(255,138,143,.5)':''}" onclick="sel=sel==='${g.key}'?null:'${g.key}';render(true)">
-     <div class="top" style="color:${col}">${svg(g.key,20)}<span class="n" style="color:${g.count?'var(--text)':'#5B6372'}">${g.na?'—':g.count}</span></div>
+    const col=g.count&&g.level?BAR[g.level]:(g.count?GC[g.key]:'#4b5567');
+    return `<button class="tile ${sel===g.key?'sel':''}" style="${g.count&&g.level>=2?'border-color:rgba(255,162,77,.5)':''}" onclick="pick('${g.key}')">
+     <div class="top" style="color:${col}">${svg(g.key,22)}<span class="n" style="color:${g.count?'var(--text)':'#4b5567'}">${g.na?'—':g.count}</span></div>
      <div class="nm">${esc(g.short)}</div>
-     <div class="lv">${g.na?'คอมรับไม่ได้':(g.count?`<span style="color:${g.level?BAR[g.level]:'var(--muted)'}">${LV[g.level]}</span>`:'ไม่พบ')}${g.fresh?`<span class="new">ใหม่ ${g.fresh}</span>`:''}</div></button>`}).join('')}</div>`;
+     <div class="lv">${g.na?'คอมรับไม่ได้':(g.count?`<span style="color:${g.level?BAR[g.level]:'var(--muted)'}">${LV[g.level]}</span>`:'ไม่พบ')}${g.fresh?`<span class="new">ใหม่ ${g.fresh}</span>`:''}</div>
+     <div class="note">${esc(g.note)}</div></button>`}).join('')}</div>`;
+}
+function pick(k){sel=sel===k?null:k;render(true)}
+
+function drawer(){
+  if(!sel) return '';
+  const g=S.groups.find(x=>x.key===sel); if(!g) return '';
+  const rows=S.signals.filter(r=>r.group===sel);
+  const col=GC[sel]||'#4AA8FF';
+  const top=rows.length?Math.max(...rows.map(r=>r.max)):null;
+  return `<div class="drawer">
+    <div class="illus" style="color:${col}">${illus(sel)}<div class="big">${g.na?'—':g.count}</div><div class="cap">${ILLUS_CAP[sel]||esc(g.th)}</div></div>
+    <div style="min-width:0"><div class="h2">${esc(g.th)}<small>${g.na?'คอมพิวเตอร์รับไม่ได้ — ใช้มือถือ/RTL‑SDR':esc(g.note)}</small></div>
+    <div class="kpi" style="margin-bottom:10px"><div class="k"><b style="color:${col}">${g.na?'—':g.count}</b><span>อุปกรณ์ในกลุ่ม</span></div>
+     <div class="k"><b>${top!=null?top+' dBm':'—'}</b><span>แรงสุด</span></div>
+     <div class="k"><b style="color:${BAR[g.level]}">${LV[g.level]}</b><span>ระดับสูงสุด</span></div>
+     <div class="k"><b>${g.fresh||0}</b><span>เข้ามาใหม่</span></div></div>
+    ${rows.length?sigTable(rows.slice(0,40)):`<div class="empty">${g.na?'คอมพิวเตอร์รับคลื่นกลุ่มนี้ไม่ได้':'ยังไม่พบอุปกรณ์กลุ่มนี้'}</div>`}</div></div>`;
 }
 
 function pageHome(){
   const a=S.area, warming=S.running&&S.sensors<2&&(S.now-S.start)<30;
-  const banner=!S.running?`<div class="banner b0">${svg('ok',36)}<div><div class="t">หยุดสแกน</div><div class="s">กด “สแกน” เพื่อเริ่มเฝ้าระวังด้วย Wi‑Fi / Bluetooth / ไมโครโฟนของคอมพิวเตอร์</div></div></div>`
+  const banner=!S.running?`<div class="banner b0">${svg('ok',40)}<div><div class="t">พร้อมสแกน</div><div class="s">กด “สแกน” เพื่อเริ่มเฝ้าระวังด้วย Wi‑Fi / Bluetooth / ไมโครโฟน / RTL‑SDR ของคอมพิวเตอร์</div></div></div>`
    :warming?`<div class="banner b0"><div class="spin"></div><div><div class="t">กำลังเปิดเซนเซอร์ ${S.sensors}/4</div><div class="s">รอ Wi‑Fi / Bluetooth / ไมโครโฟน / ตำแหน่ง พร้อมก่อนประเมินพื้นที่</div></div></div>`
-   :`<div class="banner b${a.level}">${svg(a.level?'warn':'ok',36)}<div><div class="t">${a.th}</div><div class="s">${S.findings.length?'พบ '+S.findings.length+' สิ่งที่ต้องดู':'กำลังเฝ้าระวัง · ไม่พบสิ่งผิดปกติ'}</div></div>
+   :`<div class="banner b${a.level}">${svg(a.level?'warn':'ok',40)}<div><div class="t">${a.th}</div><div class="s">${S.findings.length?'พบ '+S.findings.length+' สิ่งที่ต้องดู · เรียงตามความรุนแรง':'กำลังเฝ้าระวัง · ไม่พบสิ่งผิดปกติ'}</div></div>
      <div class="sp"></div><button class="btn ghost" onclick="go('report')">${svg('doc',16)} ทำรายงาน</button></div>`;
   const sens=[['wifi','Wi‑Fi','WIFI'],['ble','Bluetooth','BLE'],['mic','ไมโครโฟน','mic'],['loc','ตำแหน่ง','map']].map(([k,n,ic])=>
-   `<div class="sens ${S.ok[k]?'ok':''}">${svg(ic,16)}<b style="font-weight:600">${n}</b><span class="st">${esc(S.status[k])}</span></div>`).join('');
+   `<div class="sens ${S.ok[k]?'ok':''}"><span class="dot"></span>${svg(ic,15)}<b style="font-weight:600">${n}</b><span class="st">${esc(S.status[k])}</span></div>`).join('');
   const fl=S.findings.length?S.findings.map(f=>fcard(f)).join(''):`<div class="empty">${S.running?'ยังไม่พบสิ่งที่ต้องดู':'ยังไม่ได้สแกน'}</div>`;
   const etag=e=>{const b=BTAG[e.bucket||'OTHER'];return b&&b[0]?`<span class="btag" style="color:${b[1]};border-color:${b[1]}66">${b[0]}</span> `:''};
   const ev=S.events.length?S.events.map(e=>`<div class="ev">${etag(e)}<span class="mono">${tm(e.t)}</span> · <b style="color:${e.level>=2?'var(--warn)':'var(--text)'}">${esc(e.text)}</b></div>`).join(''):'<div class="mut">ยังไม่มีเหตุการณ์</div>';
-  const selG=sel?S.groups.find(g=>g.key===sel):null;
-  const selList=selG?`<div class="card" style="margin-top:12px"><div class="h2">${svg(sel,18)}${esc(selG.th)}<small>${esc(selG.note)}</small></div>${sigTable(S.signals.filter(r=>r.group===sel).slice(0,60))}</div>`:'';
   return `<div class="grid">${banner}<div class="sensors">${sens}</div>
-   <div class="two"><div><div class="h2">สิ่งที่ตรวจพบ<small>เรียงตามความรุนแรง</small></div>${fl}</div>
-   <div><div class="h2">กลุ่มคลื่นที่เห็นตอนนี้<small>สัญญาณ ${S.total} · แตะเพื่อดูรายการ</small></div>${tiles()}${selList}
-   <div class="card" style="margin-top:12px"><div class="h2">เหตุการณ์</div><div style="max-height:260px;overflow:auto">${ev}</div></div></div></div></div>`;
+   <div class="card"><div class="h2">กลุ่มคลื่นที่เห็นตอนนี้<small>สัญญาณ ${S.total} · คลิกการ์ดเพื่อดูประเภทและรายการ</small></div>${tiles()}${drawer()}</div>
+   <div class="two">
+    <div class="card"><div class="h2">สิ่งที่ตรวจพบ<small>เรียงตามความรุนแรง</small></div>${fl}</div>
+    <div class="card"><div class="h2">เหตุการณ์<small>แยกประเภท</small></div><div style="max-height:420px;overflow:auto">${ev}</div></div>
+   </div></div>`;
 }
 
 function sigTable(rows){
   if(!rows.length) return '<div class="empty">ไม่มีสัญญาณ</div>';
-  return `<div style="max-height:62vh;overflow:auto"><table><tr><th>ชื่อ</th><th>ประเภท / เหตุผล</th><th>ย่าน</th><th>ช่อง</th><th>dBm</th><th>MAC</th><th>ระดับ</th></tr>${rows.map(r=>{
+  return `<div style="max-height:60vh;overflow:auto"><table><tr><th>ชื่อ</th><th>ประเภท / เหตุผล</th><th>ย่าน</th><th>ช่อง</th><th>dBm</th><th>MAC</th><th>ระดับ</th></tr>${rows.map(r=>{
    const pct=Math.max(4,Math.min(100,(r.rssi+100)*1.6));
    return `<tr class="t${r.level}"><td><b style="font-weight:600">${esc(r.name)}</b>${r.fresh?' <span class="new">ใหม่</span>':''}</td><td>${esc(r.kind)}${r.why?`<div class="mut">${esc(r.why)}</div>`:''}</td><td>${esc(r.band)}</td><td>${r.ch??'—'}</td>
-   <td><span class="bars"><i style="width:${pct}%"></i></span> ${r.rssi}</td><td class="mono">${esc(r.mac)}${r.random?' <span class="mut">(สุ่ม)</span>':''}</td><td><span class="lvb L${r.level}">${LV[r.level]}</span></td></tr>`}).join('')}</table></div>`;
+   <td><span class="bars"><i style="width:${pct}%;background:${GC[r.group]||'#4AA8FF'}"></i></span> ${r.rssi}</td><td class="mono">${esc(r.mac)}${r.random?' <span class="mut">(สุ่ม)</span>':''}</td><td><span class="lvb L${r.level}">${LV[r.level]}</span></td></tr>`}).join('')}</table></div>`;
 }
 
 function pageDetect(){
-  const fl=S.findings.length?S.findings.map(f=>fcard(f,true)).join(''):`<div class="empty">${S.running?'ยังไม่พบสิ่งที่ต้องดู — แอปจะแจ้งพร้อมเหตุผลเมื่อพบ':'ยังไม่ได้สแกน'}</div>`;
-  return `<div class="two"><div><div class="h2">สิ่งที่ตรวจพบ<small>กด “ยืนยัน / ตรวจแล้วไม่ใช่” ก่อนออกรายงาน</small></div>${fl}</div>
-  <div><div class="h2">10 กลุ่มคลื่น</div>${tiles()}<div class="note" style="margin-top:12px">กติกาเดียวกับแอปมือถือ V7.9: <b>“เตือน”</b> ต้องมี Remote ID หรือวิทยุ + เสียงตรงกัน · Wi‑Fi อย่างเดียว / เสียงอย่างเดียว = “เฝ้าระวัง · ยังไม่ยืนยัน” · กล้อง/ดักฟังเป็นการคัดกรองเบื้องต้น · แยกหมวดโทรศัพท์มือถือ</div></div></div>`;
+  const COLS=[['DRONE','โดรน / อากาศยาน','DRONE'],['JAM','คลื่นรบกวน','JAM'],['TRACKER','อุปกรณ์ติดตาม','TRACKER'],['CAMERA','กล้อง / ดักฟัง','CAMERA']];
+  const cols=COLS.map(([k,nm,ic])=>{
+    const fs=S.findings.filter(f=>f.group===k||(k==='DRONE'&&f.group==='AIR'));
+    const lvl=fs.length?Math.max(...fs.map(f=>f.level)):0;
+    return `<div class="col"><h3 style="color:${GC[k]}">${svg(ic,16)}${nm}<span class="cnt" style="color:${fs.length?BAR[lvl]:'var(--muted)'}">${fs.length}</span></h3>
+     ${fs.length?fs.map(f=>fcard(f,true)).join(''):'<div class="mut" style="padding:8px 2px">ยังไม่พบ</div>'}</div>`;
+  }).join('');
+  const others=S.findings.filter(f=>!['DRONE','AIR','JAM','TRACKER','CAMERA'].includes(f.group));
+  return `<div class="grid"><div class="card"><div class="h2">สรุปภัยตามประเภท<small>กด “ยืนยัน / ตรวจแล้วไม่ใช่” ก่อนออกรายงาน</small></div>
+   <div class="cols">${cols}</div></div>
+   ${others.length?`<div class="card"><div class="h2">อื่นๆ</div>${others.map(f=>fcard(f,true)).join('')}</div>`:''}
+   <div class="note">กติกาเดียวกับแอปมือถือ V7.9: <b>“เตือน”</b> ต้องมี Remote ID หรือวิทยุ + เสียงตรงกัน · Wi‑Fi/เสียงอย่างเดียว = “เฝ้าระวัง” · กล้อง/ดักฟัง = คัดกรองเบื้องต้น · มิเตอร์ % คือค่าประเมินจากหลักฐาน</div></div>`;
 }
 
+/* ---------- สัญญาณทั้งหมด: เรดาร์ HUD ---------- */
+const RORDER=['DRONE','JAM','TRACKER','CAMERA','PHONE','WIFI','BLE','CELL','AIR','UNKNOWN'];
 function pageSignals(){
   const F=[['all','ทั้งหมด'],['threat','เฉพาะที่ต้องดู'],['2.4 GHz','2.4 GHz'],['5 GHz','5 GHz'],['6 GHz','6 GHz'],['BLE','Bluetooth'],['fresh','ใหม่']];
+  const leg=RORDER.filter(k=>S.signals.some(r=>r.group===k)).map(k=>`<span><i style="background:${GC[k]}"></i>${esc((S.groups.find(g=>g.key===k)||{}).short||k)}</span>`).join('');
+  return `<div class="hudwrap">
+    <canvas id="radar" height="640"></canvas>
+    <div class="hudside">
+     <div class="card"><div class="h2">เรดาร์สนามคลื่น<small>SEEN HUD</small></div>
+      <div class="kpi"><div class="k"><b style="color:var(--cyan)">${S.total}</b><span>สัญญาณที่เห็น</span></div><div class="k"><b style="color:${BAR[S.area.level]}">${S.area.th}</b><span>สถานะพื้นที่</span></div></div>
+      <div class="leg" style="margin-top:10px">${leg||'<span class="mut">ยังไม่มีสัญญาณ</span>'}</div>
+      <div class="mut" style="margin-top:8px">วงใน = สัญญาณแรง/ใกล้ · วงนอก = อ่อน/ไกล · สีตามประเภท · เส้นกวาดคือการสแกน</div></div>
+     <div class="card" style="flex:1;overflow:auto"><div class="row" style="margin-bottom:8px"><div class="chips" style="margin:0">${F.slice(0,4).map(([k,n])=>`<button class="chip ${filt===k?'on':''}" onclick="filt='${k}';render(true)">${n}</button>`).join('')}</div></div>
+      <div class="chips" style="margin-bottom:8px">${F.slice(4).map(([k,n])=>`<button class="chip ${filt===k?'on':''}" onclick="filt='${k}';render(true)">${n}</button>`).join('')}</div>
+      <input id="q" placeholder="ค้นหาชื่อ / MAC / ประเภท" value="${esc(q)}" oninput="q=this.value;render(true,'q')">
+      <div id="sigtbl" style="margin-top:10px"></div></div>
+    </div></div>`;
+}
+function filteredSignals(){
   let rows=S.signals;
   if(filt==='threat') rows=rows.filter(r=>r.level>0||r.group==='DRONE');
   else if(filt==='fresh') rows=rows.filter(r=>r.fresh);
   else if(filt!=='all') rows=rows.filter(r=>r.band===filt);
   if(q) rows=rows.filter(r=>(r.name+r.mac+r.kind).toLowerCase().includes(q.toLowerCase()));
-  return `<div class="card"><div class="row" style="margin-bottom:10px"><div class="chips" style="margin:0">${F.map(([k,n])=>`<button class="chip ${filt===k?'on':''}" onclick="filt='${k}';render(true)">${n}</button>`).join('')}</div><div class="sp"></div>
-   <input id="q" placeholder="ค้นหาชื่อ / MAC / ประเภท" style="width:260px" value="${esc(q)}" oninput="q=this.value;render(true,'q')"></div>
-   <div class="mut" style="margin-bottom:6px">แสดง ${rows.length} จาก ${S.total} สัญญาณ · ${S.settings.hide_mac?'ปิดบัง MAC/ชื่อของบุคคลทั่วไป (PDPA)':'แสดง MAC เต็ม — ใช้ภายในหน่วยเท่านั้น'}</div>${sigTable(rows)}</div>`;
+  return rows;
+}
+function fillSigTbl(){const el=document.getElementById('sigtbl');if(!el)return;const rows=filteredSignals();
+  el.innerHTML=`<div class="mut" style="margin-bottom:6px">แสดง ${rows.length} จาก ${S.total}</div>${sigTable(rows)}`;}
+function startRadar(){stopRadar();const loop=()=>{drawRadar();raf=requestAnimationFrame(loop)};raf=requestAnimationFrame(loop)}
+function stopRadar(){if(raf){cancelAnimationFrame(raf);raf=0}}
+function drawRadar(){
+  const c=document.getElementById('radar'); if(!c||!S){return}
+  const dpr=devicePixelRatio||1, W=c.clientWidth*dpr, H=640*dpr;
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+  const x=c.getContext('2d'); x.clearRect(0,0,W,H);
+  const cx=W/2, cy=H/2, R=Math.min(W,H)/2-26*dpr;
+  // rings
+  x.lineWidth=1*dpr; x.font=`${11*dpr}px Consolas`;
+  const RINGS=[[-40,.0],[-55,.28],[-70,.55],[-85,.8],[-100,1]];
+  x.strokeStyle='#1a2740'; x.fillStyle='#4b5a72';
+  RINGS.forEach(([db,fr])=>{x.beginPath();x.arc(cx,cy,R*fr||2,0,7);x.stroke(); if(fr) x.fillText(db+'dBm',cx+4*dpr,cy-R*fr+13*dpr);});
+  // spokes + category labels
+  const cats=RORDER;
+  cats.forEach((k,i)=>{const ang=-Math.PI/2+i/cats.length*2*Math.PI;
+    x.strokeStyle='#141f33'; x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(ang)*R,cy+Math.sin(ang)*R);x.stroke();
+    const lx=cx+Math.cos(ang+Math.PI/cats.length)*(R+14*dpr), ly=cy+Math.sin(ang+Math.PI/cats.length)*(R+14*dpr);
+    x.fillStyle=GC[k]; x.textAlign='center'; x.fillText(((S.groups.find(g=>g.key===k)||{}).short||k),lx,ly);});
+  x.textAlign='left';
+  // sweep
+  const t=(Date.now()/4000)%1, sa=-Math.PI/2+t*2*Math.PI;
+  const grad=x.createConicGradient?x.createConicGradient(sa,cx,cy):null;
+  if(grad){grad.addColorStop(0,'rgba(57,230,224,.30)');grad.addColorStop(.12,'rgba(57,230,224,0)');grad.addColorStop(1,'rgba(57,230,224,0)');
+    x.beginPath();x.moveTo(cx,cy);x.arc(cx,cy,R,sa,sa+0.5);x.closePath();x.fillStyle=grad;x.fill();}
+  x.strokeStyle='rgba(57,230,224,.7)';x.lineWidth=1.5*dpr;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(sa)*R,cy+Math.sin(sa)*R);x.stroke();
+  // center
+  x.fillStyle='#4AA8FF';x.beginPath();x.arc(cx,cy,4*dpr,0,7);x.fill();
+  // signals
+  const per={};
+  S.signals.forEach(r=>{
+    const ci=cats.indexOf(r.group); if(ci<0) return;
+    per[r.group]=(per[r.group]||0)+1; const idx=per[r.group];
+    const base=-Math.PI/2+ci/cats.length*2*Math.PI;
+    const ang=base+ (0.10+ (idx*0.37)% (2*Math.PI/cats.length-0.2));
+    const fr=Math.max(.08,Math.min(1,(-40-r.rssi)/60));
+    const px=cx+Math.cos(ang)*R*fr, py=cy+Math.sin(ang)*R*fr;
+    const near=Math.abs(((sa-ang+Math.PI*3)%(2*Math.PI))-Math.PI)<0.35;
+    const col=r.level?BAR[r.level]:GC[r.group];
+    x.beginPath();x.arc(px,py,(r.level>=2?5:3.5)*dpr,0,7);x.fillStyle=col;x.globalAlpha=near?1:.8;x.fill();x.globalAlpha=1;
+    if(r.level>=2||near){x.beginPath();x.arc(px,py,8*dpr,0,7);x.strokeStyle=col;x.globalAlpha=.4;x.lineWidth=1.3*dpr;x.stroke();x.globalAlpha=1;}
+  });
 }
 
 function pageSound(){
-  const sd=S.sound, on=(S.now-sd.last)<8&&sd.score>=45;
-  return `<div class="grid"><div class="card"><div class="h2">${svg('mic',18)}สเปกตรัมเสียงจากไมโครโฟน<small>20 Hz – 20 kHz · ระดับรวม ${S.audio_db>-99?Math.round(S.audio_db)+' dBFS':'—'}</small></div>
-   <canvas id="spec" height="300"></canvas>
-   <div class="row" style="margin-top:10px"><div class="banner ${on?'b2':'b0'}" style="flex:1;padding:10px 14px"><div><div style="font-weight:700;font-size:16px">${on?'เสียงคล้ายใบพัด (ยังไม่ยืนยัน)':'ไม่พบเสียงคล้ายใบพัด'}</div>
-   <div class="s">คะแนน ${Math.round(sd.score)}/70${sd.f0?' · f0 ≈ '+Math.round(sd.f0)+' Hz':''} · เสียงอย่างเดียวขึ้นได้สูงสุด “เฝ้าระวัง”</div></div></div></div></div>
-   <div class="note">พัดลม แอร์ เครื่องยนต์ ทำให้เกิดฮาร์มอนิกคล้ายใบพัดได้ — ใช้เป็นหลักฐานเสริม · ปิด/เปิดไมโครโฟนได้ที่ ตั้งค่า</div></div>`;
+  const sd=S.sound, on=(S.now-sd.last)<8&&sd.score>=45, rf=S.rf||{}, rfon=rf.on&&rf.ok&&(S.now-(rf.last||0))<8;
+  const bands=(S.sdr_bands||[]).map(([n,f])=>`<button class="chip ${Math.abs((rf.center||0)-f)<1?'on':''}" onclick="setSdr({center:${f}})">${esc(n.split(' · ')[0])}</button>`).join('');
+  return `<div class="grid">
+   <div class="card"><div class="h2">${svg('mic',18)}สเปกตรัมเสียงจากไมโครโฟน<small>20 Hz – 20 kHz · ระดับรวม ${S.audio_db>-99?Math.round(S.audio_db)+' dBFS':'—'}</small></div>
+    <canvas id="spec" height="260"></canvas>
+    <div class="banner ${on?'b2':'b0'}" style="margin-top:10px;padding:11px 15px"><div><div style="font-weight:700;font-size:16px">${on?'เสียงคล้ายใบพัด (ยังไม่ยืนยัน)':'ไม่พบเสียงคล้ายใบพัด'}</div>
+     <div class="s">คะแนน ${Math.round(sd.score)}/75${sd.f0?' · f0 ≈ '+Math.round(sd.f0)+' Hz':''} · ตัวกรอง V7.9 เข้มขึ้น (ต้องเห็นฮาร์มอนิก ≥4 ชุด) · เสียงอย่างเดียวขึ้นได้สูงสุด “เฝ้าระวัง”</div></div></div></div>
+   <div class="card"><div class="h2">${svg('list',18)}สเปกตรัมคลื่นวิทยุ (RTL‑SDR)<small>${rf.ok?esc(rf.status):'ต่อ dongle RTL‑SDR เพื่อสแกนคลื่นวิทยุ'}</small>
+     <button class="chip ${rf.on?'on':''}" style="margin-left:10px" onclick="setSdr({on:${!rf.on}})">${rf.on?'■ หยุด SDR':'▶ เปิด SDR'}</button></div>
+    <canvas id="rfspec" height="240"></canvas>
+    <div class="chips" style="margin-top:10px">${bands}</div>
+    <div class="mut" style="margin-top:8px">${rfon?('กำลังสแกน '+(rf.center/1e6).toFixed(3)+' MHz'+(rf.peak?' · ยอด '+rf.peak.mhz+' MHz ('+rf.peak.db+' dB)':'')):'RTL‑SDR จับได้ ~24–1766 MHz: รีโมต 433/868/915 MHz, ADS‑B 1090 MHz, รบกวน GPS — ไม่ครอบคลุมภาพโดรน 2.4/5.8 GHz'}</div>
+    ${!rf.ok&&rf.on?`<div class="danger" style="margin-top:8px">${esc(rf.status)} · วิธีใช้: เสียบ RTL‑SDR → ติดตั้งไดรเวอร์ (Zadig) → วางไฟล์ rtlsdr.dll ไว้ข้างโปรแกรม</div>`:''}</div>
+   <div class="note">พัดลม/แอร์/เครื่องยนต์ ทำให้เกิดฮาร์มอนิกคล้ายใบพัดได้ — ใช้เป็นหลักฐานเสริม · ปิด/เปิดไมโครโฟนได้ที่ ตั้งค่า</div></div>`;
 }
+function setSdr(b){post('/api/sdr',b).then(poll)}
 function drawSpec(){
   const c=document.getElementById('spec'); if(!c) return;
-  const w=c.width=c.clientWidth*devicePixelRatio, h=c.height=300*devicePixelRatio, x=c.getContext('2d');
-  x.clearRect(0,0,w,h); x.strokeStyle='#242A36'; x.lineWidth=1;
+  const w=c.width=c.clientWidth*devicePixelRatio, h=c.height=260*devicePixelRatio, x=c.getContext('2d');
+  x.clearRect(0,0,w,h); x.strokeStyle='#1a2130'; x.lineWidth=1;
   for(let db=-120;db<=0;db+=20){const y=h-(db+120)/120*h;x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke()}
-  const sp=S.spectrum; if(!sp.length) return;
+  const sp=S.spectrum; if(!sp||!sp.length) return;
   x.beginPath(); sp.forEach((v,i)=>{const px=i/(sp.length-1)*w, py=h-Math.max(0,(v+120))/120*h; i?x.lineTo(px,py):x.moveTo(px,py)});
-  x.lineTo(w,h);x.lineTo(0,h);x.closePath(); const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0,'rgba(255,138,143,.55)'); g.addColorStop(1,'rgba(255,138,143,.05)'); x.fillStyle=g; x.fill();
-  x.strokeStyle='#FF8A8F'; x.lineWidth=2*devicePixelRatio; x.stroke();
-  x.fillStyle='#7C8594'; x.font=`${11*devicePixelRatio}px Segoe UI`;
+  x.lineTo(w,h);x.lineTo(0,h);x.closePath(); const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0,'rgba(57,230,224,.5)'); g.addColorStop(1,'rgba(57,230,224,.04)'); x.fillStyle=g; x.fill();
+  x.strokeStyle='#39E6E0'; x.lineWidth=2*devicePixelRatio; x.beginPath(); sp.forEach((v,i)=>{const px=i/(sp.length-1)*w, py=h-Math.max(0,(v+120))/120*h; i?x.lineTo(px,py):x.moveTo(px,py)}); x.stroke();
+  x.fillStyle='#6F7B8E'; x.font=`${11*devicePixelRatio}px Segoe UI`;
   [[50,'50'],[100,'100'],[500,'500'],[1000,'1k'],[5000,'5k'],[10000,'10k']].forEach(([f,l])=>{const px=Math.log(f/20)/Math.log(1000)*w;x.fillText(l,px+3,h-6)});
-  if(S.sound.f0){const px=Math.log(S.sound.f0/20)/Math.log(1000)*w;x.strokeStyle='#D4AF61';x.beginPath();x.moveTo(px,0);x.lineTo(px,h);x.stroke();x.fillStyle='#D4AF61';x.fillText(Math.round(S.sound.f0)+' Hz',px+4,14*devicePixelRatio)}
+  if(S.sound.f0){const px=Math.log(S.sound.f0/20)/Math.log(1000)*w;x.strokeStyle='#E9C46A';x.beginPath();x.moveTo(px,0);x.lineTo(px,h);x.stroke();x.fillStyle='#E9C46A';x.fillText(Math.round(S.sound.f0)+' Hz',px+4,14*devicePixelRatio)}
+}
+function drawRf(){
+  const c=document.getElementById('rfspec'); if(!c) return;
+  const w=c.width=c.clientWidth*devicePixelRatio, h=c.height=240*devicePixelRatio, x=c.getContext('2d');
+  x.clearRect(0,0,w,h); x.strokeStyle='#1a2130';x.lineWidth=1;
+  for(let i=0;i<=4;i++){const y=h*i/4;x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke()}
+  const rf=S.rf||{}, sp=rf.spectrum||[], fr=rf.freqs||[];
+  if(!sp.length){x.fillStyle='#4b5567';x.font=`${13*devicePixelRatio}px Segoe UI`;x.textAlign='center';x.fillText('ยังไม่มีข้อมูล RTL‑SDR',w/2,h/2);x.textAlign='left';return}
+  const mn=Math.min(...sp), mx=Math.max(...sp), rng=Math.max(6,mx-mn);
+  x.beginPath(); sp.forEach((v,i)=>{const px=i/(sp.length-1)*w, py=h-((v-mn)/rng)*h*.92-6; i?x.lineTo(px,py):x.moveTo(px,py)});
+  x.lineTo(w,h);x.lineTo(0,h);x.closePath();const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(74,168,255,.5)');g.addColorStop(1,'rgba(74,168,255,.04)');x.fillStyle=g;x.fill();
+  x.strokeStyle='#4AA8FF';x.lineWidth=2*devicePixelRatio;x.beginPath();sp.forEach((v,i)=>{const px=i/(sp.length-1)*w, py=h-((v-mn)/rng)*h*.92-6; i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+  x.fillStyle='#6F7B8E';x.font=`${11*devicePixelRatio}px Consolas`;
+  if(fr.length){[0,.5,1].forEach(f=>{const i=Math.round(f*(fr.length-1));const px=f*w;x.fillText(fr[i].toFixed(2),Math.min(px,w-46*devicePixelRatio),h-6)})}
+  if(rf.peak){const i=fr.findIndex(f=>Math.abs(f-rf.peak.mhz)<0.02);if(i>=0){const px=i/(sp.length-1)*w;x.strokeStyle='#E9C46A';x.beginPath();x.moveTo(px,0);x.lineTo(px,h);x.stroke();}}
 }
 
 function pageMap(){
   const rid=S.findings.filter(f=>f.rid&&f.rid.lat);
   const list=rid.length?rid.map(f=>`<div class="fcard" style="margin-bottom:6px;padding:9px 10px"><div class="bar" style="background:${BAR[f.level]}"></div>
     <div class="ic" style="width:34px;height:34px;background:${ICBG[f.level][0]};color:${ICBG[f.level][1]}">${svg('DRONE',18)}</div>
-    <div style="flex:1;min-width:0"><div class="tt" style="font-size:13px">${esc(f.title)}</div><div class="mut mono">${f.rid.lat.toFixed(5)}, ${f.rid.lon.toFixed(5)}${f.rid.height!=null?' · สูง '+Math.round(f.rid.height)+' ม.':''}</div></div>
+    <div style="flex:1;min-width:0"><div class="tt" style="font-size:13px">${esc(f.title)}</div><div class="mut mono">${f.rid.lat.toFixed(5)}, ${f.rid.lon.toFixed(5)}</div></div>
     <button class="chip" onclick="focusRid(${f.rid.lat},${f.rid.lon})">ดู</button></div>`).join(''):'<div class="mut">ยังไม่มีหมุดพิกัดจริง — ต้องมีโดรนที่ส่ง Remote ID พร้อมพิกัด</div>';
+  const TH=[['dark','มืด'],['sat','ดาวเทียม'],['radar','เรดาร์']];
   return `<div class="mapwrap"><div id="map"></div>
-   <div class="card" style="overflow:auto"><div class="h2">${svg('map',18)}พิกัดบนแผนที่</div>
-    <div class="note" style="margin-bottom:10px">${S.loc?`ตำแหน่งเครื่องนี้<br><b class="mono">${S.loc.lat.toFixed(5)}, ${S.loc.lon.toFixed(5)}</b> (±${Math.round(S.loc.acc)} ม.)<br>MGRS <b class="mono">${esc(S.mgrs)}</b>`:'ยังไม่มีพิกัด — เปิด ตั้งค่า Windows › ความเป็นส่วนตัวและความปลอดภัย › ตำแหน่ง แล้วอนุญาตแอปเดสก์ท็อป'}</div>
-    <div class="h2" style="font-size:13px;margin-top:4px">โดรนจาก Remote ID <small>${rid.length} รายการ</small></div>${list}
-    <div class="mut" style="margin-top:12px;line-height:1.6">● ฟ้า = เครื่องนี้ · ● แดง = โดรน (พิกัดจริง) · ○ แดง = ผู้บังคับ<br>คอมพิวเตอร์อยู่กับที่ จึงไม่ประมาณตำแหน่งเป้าจากแรงสัญญาณ (ต้องใช้มือถือเดินสำรวจ หรือ RTL‑SDR + เสาทิศทาง)</div></div></div>`;
+   <div class="card"><div class="h2">${svg('map',18)}แผนที่</div>
+    <div class="chips" style="margin-bottom:10px">${TH.map(([k,n])=>`<button class="chip ${mapTheme===k?'on':''}" onclick="setTheme('${k}')">${n}</button>`).join('')}</div>
+    <div class="note" style="margin-bottom:10px">${S.loc?`ตำแหน่งเครื่องนี้<br><b class="mono">${S.loc.lat.toFixed(5)}, ${S.loc.lon.toFixed(5)}</b> (±${Math.round(S.loc.acc)} ม.)<br>MGRS <b class="mono">${esc(S.mgrs)}</b>`:'ยังไม่มีพิกัด — เปิด ตั้งค่า Windows › ความเป็นส่วนตัว › ตำแหน่ง แล้วอนุญาตแอปเดสก์ท็อป'}</div>
+    <div class="h2" style="font-size:13px">โดรนจาก Remote ID <small>${rid.length} รายการ</small></div>${list}
+    <div class="mut" style="margin-top:12px;line-height:1.6">● ฟ้า = เครื่องนี้ · ● แดง = โดรน (พิกัดจริง) · ○ แดง = ผู้บังคับ<br>โหมดเรดาร์มีวงกวาด + วงระยะ 250/500/1000 ม. · คอมอยู่กับที่จึงไม่ประมาณตำแหน่งเป้าจากแรงสัญญาณ</div></div></div>`;
 }
 function focusRid(lat,lon){if(mapObj)mapObj.setView([lat,lon],17)}
+function setTheme(t){mapTheme=t;mapObj=null;render(true)}
+const TILES={dark:['https://tile.openstreetmap.org/{z}/{x}/{y}.png','dkmap','© OpenStreetMap'],
+ radar:['https://tile.openstreetmap.org/{z}/{x}/{y}.png','dkmap','© OpenStreetMap'],
+ sat:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}','','© Esri']};
 function drawMap(){
   const el=document.getElementById('map'); if(!el||typeof L==='undefined'){ if(el) el.innerHTML='<div class="empty">โหลดแผนที่ไม่ได้ (ต้องใช้อินเทอร์เน็ต)</div>'; return;}
-  if(!mapObj||mapObj._container!==el){mapObj=L.map(el,{zoomControl:true}).setView(S.loc?[S.loc.lat,S.loc.lon]:[13.75,100.5],S.loc?16:6);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'dkmap',crossOrigin:true,attribution:'© OpenStreetMap'}).addTo(mapObj); mapLayer=L.layerGroup().addTo(mapObj)}
-  mapLayer.clearLayers();
-  if(S.loc){L.circle([S.loc.lat,S.loc.lon],{radius:S.loc.acc||30,color:'#4AA8FF',weight:1,fillOpacity:.12}).addTo(mapLayer);
-    L.circleMarker([S.loc.lat,S.loc.lon],{radius:7,color:'#fff',weight:2.5,fillColor:'#4AA8FF',fillOpacity:1}).bindTooltip('เครื่องนี้').addTo(mapLayer)}
+  if(!mapObj||mapObj._container!==el){
+    el.querySelectorAll('.sweep').forEach(n=>n.remove());
+    mapObj=L.map(el,{zoomControl:true}).setView(S.loc?[S.loc.lat,S.loc.lon]:[13.75,100.5],S.loc?16:6);
+    const [url,cls,attr]=TILES[mapTheme]||TILES.dark;
+    tileObj=L.tileLayer(url,{maxZoom:19,className:cls,crossOrigin:true,attribution:attr}).addTo(mapObj);
+    mapLayer=L.layerGroup().addTo(mapObj); ringLayer=L.layerGroup().addTo(mapObj);
+    if(mapTheme==='radar'){const d=document.createElement('div');d.className='sweep';el.appendChild(d)} else {el.querySelectorAll('.sweep').forEach(n=>n.remove())}
+  }
+  mapLayer.clearLayers(); ringLayer.clearLayers();
+  if(S.loc){
+    if(mapTheme==='radar'){[250,500,1000].forEach(r=>L.circle([S.loc.lat,S.loc.lon],{radius:r,color:'#39E6E0',weight:1,opacity:.4,fill:false}).addTo(ringLayer));}
+    else L.circle([S.loc.lat,S.loc.lon],{radius:S.loc.acc||30,color:'#4AA8FF',weight:1,fillOpacity:.12}).addTo(mapLayer);
+    L.circleMarker([S.loc.lat,S.loc.lon],{radius:7,color:'#fff',weight:2.5,fillColor:'#4AA8FF',fillOpacity:1}).bindTooltip('เครื่องนี้').addTo(mapLayer);
+  }
   S.findings.filter(f=>f.rid&&f.rid.lat).forEach(f=>{
     L.circleMarker([f.rid.lat,f.rid.lon],{radius:9,color:'#fff',weight:2.5,fillColor:'#E5141E',fillOpacity:1}).bindTooltip(esc(f.title)).addTo(mapLayer);
     if(f.rid.op_lat) L.circleMarker([f.rid.op_lat,f.rid.op_lon],{radius:7,color:'#E5141E',weight:3,fill:false}).bindTooltip('ผู้บังคับ').addTo(mapLayer);
@@ -288,50 +455,50 @@ function pageSig(){
   const s=S.settings;
   const area=(k,ph)=>`<textarea id="${k}" rows="6" placeholder="${ph}" oninput="dirtySig=true" style="font-family:Consolas,monospace;resize:vertical">${esc(s[k]||'')}</textarea>`;
   return `<div class="two"><div class="card"><div class="h2">${svg('sig',18)}คลังลายเซ็นสัญญาณ<small>เพิ่ม/แก้ได้เอง · มีผลทันทีที่บันทึก</small></div>
+   <div class="note" style="margin-bottom:12px"><b>มีไว้ทำอะไร:</b> สอนให้ระบบรู้จัก “โดรน/รีโมตรุ่นใหม่” ที่ยังไม่มีในฐานข้อมูลในตัว และ “ยกเว้น” อุปกรณ์ที่รู้จักแล้ว (เช่นโดรนของหน่วยเราเอง) ไม่ให้เตือนซ้ำ — คลังเดียวกับแอปมือถือ V7.9</div>
    <label class="f">ชื่อ / คำ ที่ให้ถือว่าเป็นโดรน <span class="mut">(บรรทัดละ 1 หรือคั่นด้วยจุลภาค)</span></label>${area('sig_drone_names','เช่น\nMYDRONE\nWING-X\nVTOL-01')}
    <label class="f">OUI ของโดรน <span class="mut">(3 ไบต์แรกของ MAC เช่น 60:60:1F)</span></label>${area('sig_drone_ouis','เช่น\n60:60:1F\n34:D2:62')}
-   <label class="f">รายการยกเว้น — ไม่ใช่โดรน <span class="mut">(ชื่อ / คำ / MAC)</span></label>${area('sig_not_drone','เช่น\nOFFICE-CAM\nAA:BB:CC\nมีผลเหนือสุด')}
+   <label class="f">รายการยกเว้น — ไม่ใช่โดรน <span class="mut">(ชื่อ / คำ / MAC · มีผลเหนือสุด)</span></label>${area('sig_not_drone','เช่น\nOFFICE-CAM\nAA:BB:CC')}
    <div class="row" style="margin-top:14px"><button class="btn go" onclick="saveSig()">บันทึกคลังลายเซ็น</button><span class="mut" id="sigmsg">${dirtySig?'มีการแก้ไขที่ยังไม่บันทึก':''}</span></div></div>
    <div class="grid">
-   <div class="note"><b>คลังนี้เก็บถาวรในเครื่อง</b> (settings.json) · ระบบจะนำมารวมกับฐานข้อมูลโดรนในตัว (DJI, Parrot, Autel, Skydio, Tello ฯลฯ) ทันที — ของเดิมยังตรวจได้โดยไม่ต้องเพิ่ม</div>
-   <div class="note"><b>รายการยกเว้นมีผลเหนือสุด</b> — อุปกรณ์ที่ตรงจะไม่ถูกยกเป็นโดรน เหมาะกับโดรน/รีโมตของหน่วยเราเอง หรือกล้อง/อุปกรณ์ที่รู้จักแล้ว</div>
-   <div class="note"><b>ตรงกับแอปมือถือ V7.9</b> — คลังลายเซ็นเดียวกับที่เพิ่มในเครื่องโทรศัพท์ ช่วยให้คอมพิวเตอร์จำแนกได้เหมือนกัน</div>
-   <div class="mut">OUI ใส่ได้ทั้งแบบมี/ไม่มีเครื่องหมาย : — ระบบปรับเป็นตัวพิมพ์ใหญ่ให้อัตโนมัติ</div></div></div>`;
+   <div class="card"><div class="h2">ฐานข้อมูลในตัว</div><div class="kpi"><div class="k"><b style="color:var(--danger)">40+</b><span>ชื่อโดรน/รีโมต</span></div><div class="k"><b style="color:var(--gold)">14</b><span>OUI ผู้ผลิต</span></div><div class="k"><b style="color:var(--warn)">30+</b><span>ชื่อกล้อง IP</span></div></div>
+    <div class="mut" style="margin-top:8px">DJI · Parrot · Autel · Skydio · Yuneec · Tello · FPV ฯลฯ ตรวจได้โดยไม่ต้องเพิ่ม</div></div>
+   <div class="note"><b>รายการยกเว้นมีผลเหนือสุด</b> — อุปกรณ์ที่ตรงจะไม่ถูกยกเป็นโดรน เหมาะกับโดรน/รีโมตของหน่วยเราเอง หรือกล้องที่รู้จักแล้ว · OUI ใส่มี/ไม่มี “:” ก็ได้</div></div></div>`;
 }
-function saveSig(){
-  const g=k=>document.getElementById(k).value;
+function saveSig(){const g=k=>document.getElementById(k).value;
   post('/api/settings',{sig_drone_names:g('sig_drone_names'),sig_drone_ouis:g('sig_drone_ouis'),sig_not_drone:g('sig_not_drone')})
-   .then(()=>{dirtySig=false;const m=document.getElementById('sigmsg');if(m)m.textContent='บันทึกแล้ว ✓';poll()});
-}
+   .then(()=>{dirtySig=false;const m=document.getElementById('sigmsg');if(m)m.textContent='บันทึกแล้ว ✓';poll()});}
 
 function pageReport(){
   const s=S.settings, all=Object.values(S.findings);
   return `<div class="two"><div class="grid">
    <div class="card"><div class="h2">${svg('doc',18)}สร้างรายงาน<small>ผู้รายงาน ${esc(s.reporter)}</small></div>
-    <div class="row"><button class="btn go" onclick="window.open('/report','report','width=980,height=1000')">เปิดรายงาน A4 (พิมพ์ / บันทึก PDF)</button>
+    <div class="row" style="flex-wrap:wrap"><button class="btn go" onclick="window.open('/report','r','width=980,height=1000')">A4 แนวตั้ง (พิมพ์ / PDF)</button>
+    <button class="btn go" onclick="window.open('/report?o=land','rl','width=1200,height=900')">A4 แนวนอน + อินโฟกราฟิก</button>
     <button class="btn ghost" onclick="location.href='/api/csv'">ดาวน์โหลด CSV</button></div>
-    <div class="mut" style="margin-top:8px">รายงานแยก 9 กลุ่มคลื่น · ภัยที่ต้องดู / สภาพแวดล้อมคลื่น · สรุปสั้นเขียนตามหลักฐานจริง · มี MGRS เมื่อมีพิกัด</div></div>
+    <div class="mut" style="margin-top:8px">แนวนอนมีอินโฟกราฟิกภาพรวม (สถานะพื้นที่ · แท่งภัย · เรดาร์ย่อ) · ทั้งสองแบบแยก 10 กลุ่มคลื่น · สรุปสั้นตามหลักฐานจริง · MGRS เมื่อมีพิกัด</div></div>
    <div class="card"><div class="h2">ทบทวนก่อนออกรายงาน<small>ข้อ “ไม่ใช่” จะไม่นับในสรุป</small></div>${all.length?all.map(f=>fcard(f,true)).join(''):'<div class="empty">ยังไม่มีรายการให้ทบทวน</div>'}</div></div>
    <div class="card"><div class="h2">หัวรายงาน</div>
     ${[['unit','หน่วย'],['reporter','ผู้รายงาน'],['position','ตำแหน่ง']].map(([k,n])=>`<label class="f">${n}</label><input value="${esc(s[k])}" onchange="setS('${k}',this.value)">`).join('')}
     <label class="f">ชั้นความลับ</label><div class="chips">${['','ปกปิด','ลับ','ลับมาก'].map(v=>`<button class="chip ${s.classification===v?'on':''}" onclick="setS('classification','${v}')">${v||'ไม่ระบุ'}</button>`).join('')}</div>
     <div class="tog">ปิดบัง MAC / ชื่ออุปกรณ์ของบุคคลทั่วไป (PDPA)<button class="sw x ${s.hide_mac?'on':''}" onclick="setS('hide_mac',${!s.hide_mac})"></button></div>
-    ${s.hide_mac?'':'<div class="danger" style="margin-top:8px">รายงานจะมี MAC และชื่ออุปกรณ์ของบุคคลทั่วไป — ใช้ภายในหน่วยเท่านั้น ห้ามเผยแพร่</div>'}</div></div>`;
+    ${s.hide_mac?'':'<div class="danger" style="margin-top:8px">รายงานจะมี MAC และชื่ออุปกรณ์ของบุคคลทั่วไป — ใช้ภายในหน่วยเท่านั้น</div>'}</div></div>`;
 }
 function setS(k,v){post('/api/settings',{[k]:v}).then(poll)}
 
 function pageSettings(){
-  const s=S.settings;
-  return `<div class="two"><div class="card"><div class="h2">${svg('gear',18)}ตั้งค่า</div>
-   <div class="tog">ใช้ไมโครโฟนฟังเสียงใบพัด<button class="sw x ${s.mic?'on':''}" onclick="setS('mic',${!s.mic})"></button></div>
-   <div class="tog">ปิดบัง MAC / ชื่ออุปกรณ์บุคคลทั่วไป<button class="sw x ${s.hide_mac?'on':''}" onclick="setS('hide_mac',${!s.hide_mac})"></button></div>
-   <div style="margin-top:16px"><button class="btn stop" onclick="if(confirmQuit())post('/api/quit').then(()=>document.body.innerHTML='<div class=empty style=padding-top:30vh>ปิดโปรแกรมแล้ว ปิดหน้าต่างนี้ได้</div>')">ปิดโปรแกรม</button></div></div>
-   <div class="grid"><div class="note"><b>ถ้าไม่เห็น Wi‑Fi:</b> Windows 11 ต้องเปิด ตั้งค่า › ความเป็นส่วนตัวและความปลอดภัย › <b>ตำแหน่ง</b> › เปิด “บริการตำแหน่ง” และ “ให้แอปเดสก์ท็อปเข้าถึงตำแหน่งของคุณ”</div>
+  const s=S.settings, rf=S.rf||{};
+  return `<div class="two"><div class="card"><div class="h2">${svg('gear',18)}ตั้งค่า (ให้ตรงกับแอปมือถือ)</div>
+   <div class="tog">${svg('mic',16)} ใช้ไมโครโฟนฟังเสียงใบพัด<button class="sw x ${s.mic?'on':''}" onclick="setS('mic',${!s.mic})"></button></div>
+   <div class="tog">${svg('list',16)} เปิด RTL‑SDR สแกนคลื่นวิทยุ<button class="sw x ${rf.on?'on':''}" onclick="setSdr({on:${!rf.on}})"></button></div>
+   <div class="tog">ปิดบัง MAC / ชื่ออุปกรณ์บุคคลทั่วไป (PDPA)<button class="sw x ${s.hide_mac?'on':''}" onclick="setS('hide_mac',${!s.hide_mac})"></button></div>
+   <div class="tog">${svg('sig',16)} คลังลายเซ็นสัญญาณ<button class="chip x" onclick="go('sig')">เปิด</button></div>
+   <div style="margin-top:16px"><button class="btn stop" onclick="post('/api/quit').then(()=>document.body.innerHTML='<div class=empty style=padding-top:30vh>ปิดโปรแกรมแล้ว ปิดหน้าต่างนี้ได้</div>')">ปิดโปรแกรม</button></div></div>
+   <div class="grid"><div class="note"><b>ถ้าไม่เห็น Wi‑Fi:</b> Windows 11 ต้องเปิด ตั้งค่า › ความเป็นส่วนตัวและความปลอดภัย › <b>ตำแหน่ง</b> › “บริการตำแหน่ง” และ “ให้แอปเดสก์ท็อปเข้าถึงตำแหน่ง”</div>
    <div class="note"><b>ถ้าไม่เห็น Bluetooth:</b> เปิด Bluetooth ใน Windows (ตั้งค่า › Bluetooth และอุปกรณ์)</div>
-   <div class="note"><b>สิ่งที่คอมพิวเตอร์รับไม่ได้:</b> เสาโทรศัพท์, อากาศยาน ADS‑B, ดาวเทียม GNSS รายดวง, รีโมตโดรน 433–915 MHz — ใช้แอปมือถือ หรือเพิ่ม RTL‑SDR ในรุ่นถัดไป</div>
+   <div class="note"><b>RTL‑SDR:</b> เสียบ dongle → ติดตั้งไดรเวอร์ด้วย Zadig → วาง rtlsdr.dll ข้างโปรแกรม → เปิดสวิตช์ SDR ด้านบน · จับได้ ~24–1766 MHz (รีโมต 433/868/915, ADS‑B 1090) ไม่ครอบคลุมภาพโดรน 2.4/5.8 GHz</div>
    <div class="mut">SEEN.JEOC Desktop V${esc(S.version)} · ข้อมูลอยู่ในเครื่องนี้เท่านั้น · ไม่ส่งคลื่น</div></div></div>`;
 }
-function confirmQuit(){return true}
 
 function startDialog(){
   const s=S.settings; let mode=s.mode, target=s.target;
@@ -350,7 +517,6 @@ function startDialog(){
      post('/api/start',{mission:mi.value||'ภารกิจ-01',place:pl.value.trim(),mode,target}).then(()=>{m.innerHTML='';poll()})};};
   draw();
 }
-
 document.getElementById('scanBtn').onclick=()=>{if(!S) return; if(S.running) post('/api/stop').then(poll); else startDialog()};
 document.getElementById('baseBtn').onclick=()=>post('/api/baseline').then(poll);
 
@@ -366,23 +532,27 @@ function header(){
 function render(force,keepFocus){
   if(!S) return;
   header();
-  if(!force&&(page==='report'||page==='settings'||page==='sig')) return;   // ไม่วาดทับขณะพิมพ์
+  if(!force&&(page==='report'||page==='settings'||page==='sig')) return;
   const ae=document.activeElement&&document.activeElement.tagName;
+  if(page==='signals'&&!force){fillSigTbl();return}
   if(!force&&(ae==='INPUT'||ae==='TEXTAREA')) return;
+  if(page==='map'&&document.getElementById('map')&&!force){drawMap();return}
   const v=document.getElementById('view');
   const st=v.scrollTop;
-  if(page==='map'&&document.getElementById('map')){drawMap();return}
   v.innerHTML={home:pageHome,detect:pageDetect,signals:pageSignals,sound:pageSound,map:pageMap,sig:pageSig,report:pageReport,settings:pageSettings}[page]();
   v.scrollTop=st;
-  if(page==='sound') drawSpec();
+  if(page==='sound'){drawSpec();drawRf()}
+  if(page==='signals'){fillSigTbl();startRadar()}
   if(page==='map'){mapObj=null;setTimeout(drawMap,0)}
-  if(keepFocus==='q'){const i=document.getElementById('q');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+  if(keepFocus==='q'){const i=document.getElementById('q');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
 }
 
 let fails=0;
 async function poll(){
-  try{S=await (await fetch('/api/state',{cache:'no-store'})).json();fails=0;render(false)}
-  catch(e){if(++fails>5) document.getElementById('view').innerHTML='<div class="empty">ขาดการเชื่อมต่อกับตัวโปรแกรม — เปิด SEEN.JEOC Desktop ใหม่</div>'}
+  try{S=await (await fetch('/api/state',{cache:'no-store'})).json();fails=0;
+    render(false);
+    if(page==='sound'){drawSpec();drawRf()}
+  }catch(e){if(++fails>5) document.getElementById('view').innerHTML='<div class="empty">ขาดการเชื่อมต่อกับตัวโปรแกรม — เปิด SEEN.JEOC Desktop ใหม่</div>'}
 }
 renderNav(); poll(); setInterval(poll,1000);
 </script>

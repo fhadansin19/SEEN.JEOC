@@ -15,7 +15,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-VERSION = "7.9"
+VERSION = "7.9.1"
 
 # ---------------------------------------------------------------- ระดับ
 INFO, SUSPECT, WATCH, ALERT = 0, 1, 2, 3
@@ -458,6 +458,9 @@ class Store:
         self.spec_freqs: list = []
         self.audio_db = -100.0
         self.sound = {"score": 0.0, "f0": 0.0, "since": 0.0, "last": 0.0}
+        # RTL-SDR (เสริม) — สเปกตรัมคลื่นวิทยุเมื่อต่อ dongle
+        self.rf = {"on": False, "center": 433.9e6, "span": 2.4e6, "spectrum": [], "freqs": [],
+                   "status": "ปิด", "ok": False, "peak": None, "last": 0.0}
         self.review: dict[str, str] = {}
         self.log: dict[str, dict] = {}       # findings ทั้งรอบภารกิจ
         self.events: list = []

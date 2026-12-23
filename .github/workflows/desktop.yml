@@ -28,6 +28,7 @@ jobs:
           pyinstaller --noconfirm --onefile --noconsole --name "SEEN.JEOC-Desktop" --icon icon.ico
           --add-data "ui.html;." --add-data "logo_small.png;."
           --collect-all winrt --collect-all bleak --collect-all sounddevice --hidden-import demo
+          --hidden-import rtlsdr --hidden-import pyrtlsdr
           seen_desktop.py
       - name: Self-test (exe)
         working-directory: desktop
