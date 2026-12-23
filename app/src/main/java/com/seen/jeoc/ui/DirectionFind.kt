@@ -121,7 +121,7 @@ private fun DfScreen(targetId: String, title: String, onClose: () -> Unit) {
     val fix by DF.fix.collectAsState()
 
     val level = sigs[targetId]?.level
-    val acc = remember(targetId) { FloatArray(24) { Float.NaN } }
+    val polar = remember(targetId) { FloatArray(24) { Float.NaN } }
     var ver by remember { mutableIntStateOf(0) }
 
     // เก็บ RSSI สูงสุดต่อทิศ (ช่องละ 15°) ระหว่างหมุนตัว
@@ -131,13 +131,13 @@ private fun DfScreen(targetId: String, title: String, onClose: () -> Unit) {
             val lv = Hub.signals.value[targetId]?.level
             if (h != null && lv != null && lv > -110f) {
                 val b = ((((h % 360f) + 360f) % 360f) / 15f).toInt().coerceIn(0, 23)
-                if (acc[b].isNaN() || lv > acc[b]) { acc[b] = lv; ver++ }
+                if (polar[b].isNaN() || lv > polar[b]) { polar[b] = lv; ver++ }
             }
             delay(180)
         }
     }
 
-    val bins = remember(ver) { acc.toList() }
+    val bins = remember(ver) { polar.toList() }
     val valid = bins.withIndex().filter { !it.value.isNaN() }
     val peakIdx = valid.maxByOrNull { it.value }?.index
     val bearing = peakIdx?.let { it * 15f + 7.5f }
