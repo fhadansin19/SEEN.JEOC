@@ -414,7 +414,59 @@ object MissionReport {
         return no
     }
 
-    // ============================================================ V7.9.2: อินโฟกราฟิกภาพรวม
+    // ============================================================ V7.9.2: อินโฟกราฟิก + รายละเอียดจุดที่พบ (จากผลจริง)
+    data class InfoRow(val type: String, val ident: String, val year: String, val freq: String, val evid: String, val level: Level)
+
+    // ปีผลิต (โดยประมาณ จากปีเปิดตัวรุ่นที่เผยแพร่ทั่วไป) — ใช้ประกอบเมื่อระบุรุ่นได้
+    private val RELEASE_YEARS = listOf(
+        "MAVIC 3" to "2021", "MAVIC 2" to "2018", "MAVIC AIR 2" to "2020", "MAVIC AIR" to "2018", "MAVIC PRO" to "2016", "MAVIC" to "2016",
+        "MINI 4" to "2023", "MINI 3" to "2022", "MINI 2" to "2020", "MINI SE" to "2021", "MINI" to "2019",
+        "AIR 3" to "2023", "AIR 2S" to "2021", "AIR 2" to "2020", "PHANTOM 4" to "2016", "PHANTOM 3" to "2015",
+        "AVATA 2" to "2024", "AVATA" to "2022", "NEO" to "2024", "FPV" to "2021", "INSPIRE" to "2016",
+        "TELLO" to "2018", "ANAFI" to "2018", "BEBOP" to "2015", "EVO 2" to "2020", "EVO LITE" to "2021", "EVO NANO" to "2021",
+        "TYPHOON" to "2015", "SHAHED" to "2021", "ORLAN" to "2016",
+        "IPHONE 16" to "2024", "IPHONE 15" to "2023", "IPHONE 14" to "2022", "IPHONE 13" to "2021", "IPHONE 12" to "2020",
+        "GALAXY S24" to "2024", "GALAXY S23" to "2023", "GALAXY S22" to "2022", "GALAXY S21" to "2021",
+    )
+
+    private fun yearOf(name: String): String {
+        val up = name.uppercase()
+        return RELEASE_YEARS.firstOrNull { up.contains(it.first) }?.second ?: "—"
+    }
+
+    /** รายละเอียดจุดที่พบจากผลจริง: ชนิด · ยี่ห้อ/รุ่น (หรือ MAC) · ปีผลิต · ย่านคลื่น/ความถี่ · ลักษณะ/หลักฐาน */
+    private fun infoRows(o: MissionOpts): List<InfoRow> {
+        val ever = Hub.seenEver.value
+        return sessionFindings().map { f ->
+            val sig = f.sigIds.firstNotNullOfOrNull { ever[it] }
+            val type = when (f.type) {
+                FType.DRONE -> "โดรน / รีโมต"; FType.EAVESDROP -> "กล้อง / ดักฟัง"; FType.TRACKER -> "อุปกรณ์ติดตาม"
+                FType.INTERFERENCE -> "คลื่นรบกวน"; FType.GNSS -> "GNSS ผิดปกติ"; FType.AIRCRAFT -> "อากาศยาน"; FType.NEWSIG -> "สัญญาณใหม่"
+            }
+            val model = ModelDb.match(sig?.name ?: f.title)
+            val nm = sig?.name?.takeIf { it.isNotBlank() && it != "(ซ่อนชื่อ)" }
+            val ident = when {
+                model != null -> model.name
+                nm != null -> (sig?.vendor?.let { "$it " } ?: "") + nm
+                sig != null -> {
+                    val m = SigClass.mac(sig.id)
+                    "MAC " + (if (o.hideMac) "xx:xx:xx:" + m.takeLast(5) else m)
+                }
+                else -> f.title
+            }
+            val year = yearOf(model?.name ?: nm ?: f.title)
+            val fmhz = sig?.freqMHz
+            val freq = when {
+                model != null -> model.bands
+                fmhz != null -> "%.0f MHz (%s)".format(fmhz, sig!!.band.th.replace("Wi-Fi ", "").replace("Bluetooth / BLE", "BLE"))
+                sig != null -> sig.band.th
+                else -> "—"
+            }
+            val evid = f.sub.ifBlank { f.why }.ifBlank { "—" }
+            InfoRow(type, ident, year, freq, evid, f.level)
+        }
+    }
+
     private fun fillA(c: Int, a: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c; alpha = a; style = Paint.Style.FILL }
     private fun lvlInt(l: Level) = when (l) { Level.ALERT -> RED; Level.WATCH -> Color.rgb(224, 122, 80); Level.SUSPECT -> NAVY; Level.INFO -> SKY }
     private fun rgInt(g: RGroup) = when (g) {
@@ -470,37 +522,39 @@ object MissionReport {
         c.drawText(cap, cx - paint(8f).measureText(cap) / 2, cy + R + 12, paint(8f, color = GREY))
     }
 
-    /** หน้าอินโฟกราฟิกภาพรวม (แนวตั้ง/แนวนอน) + สรุปสั้น + (ถ้าละเอียด) ลำดับเหตุการณ์ · คืนเลขหน้าถัดไป */
-    private fun infoPage(doc: PdfDocument, no: Int, land: Boolean, bluf: List<String>, timeline: Boolean): Int {
+    /** หน้าอินโฟกราฟิกภาพรวม (แนวตั้ง/แนวนอน) + สรุปประมวลผล + รายละเอียดจุดที่พบจากผลจริง · คืนเลขหน้าถัดไป */
+    private fun infoPage(doc: PdfDocument, no: Int, land: Boolean, o: MissionOpts, bluf: List<String>): Int {
         val W = if (land) 842f else 595f; val H = if (land) 595f else 842f; val M = 42f; val CW = W - 2 * M
         val p = doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), no).create())
         val c = p.canvas; val seg = W / 3
         c.drawRect(0f, 0f, seg, 6f, fill(RED)); c.drawRect(seg, 0f, 2 * seg, 6f, fill(NAVY)); c.drawRect(2 * seg, 0f, W, 6f, fill(SKY))
         var y = 40f
-        c.drawText("ภาพรวมสนามคลื่น (อินโฟกราฟิก)" + if (land) " — แนวนอน" else "", M, y, paint(15f, true, NAVY)); y += 11
-        c.drawText("สถานะพื้นที่ · ภัยที่ต้องดู · สนามคลื่นรอบจุด", M, y, paint(9f, color = GREY)); y += 14
+        c.drawText("ภาพรวมสนามคลื่น (อินโฟกราฟิก)" + if (land) " — แนวนอน" else " — แนวตั้ง", M, y, paint(15f, true, NAVY)); y += 11
+        c.drawText("ประมวลจากผลตรวจจริง · สถานะพื้นที่ · ภัยที่ต้องดู · สนามคลื่นรอบจุด", M, y, paint(9f, color = GREY)); y += 14
         val sums = Groups.summary(true); val lvl = maxLevel()
         val ih = if (land) 215f else 185f
         drawInfographic(c, M, y, CW, ih, sums, lvl); y += ih + 14
         val bl = lay(bullets(bluf.filter { it.isNotBlank() }.ifEmpty { blufAuto() }), paint(10.5f), CW - 24)
         c.drawRoundRect(RectF(M, y, W - M, y + bl.height + 32f), 7f, 7f, stroke(INK, 1.1f))
-        c.drawText("สรุปสั้น", M + 12, y + 17, paint(10.5f, true)); c.draw(bl, M + 12, y + 25); y += bl.height + 32f + 12
-        if (timeline) {
-            c.drawText("ลำดับเหตุการณ์", M, y + 11, paint(11f, true)); y += 18
-            val fs = sessionFindings()
-            val hp = paint(9f, true, NAVY); c.drawRect(M, y, W - M, y + 16, fill(TINT))
-            val xs = floatArrayOf(M, M + CW * 0.12f, M + CW * 0.55f, M + CW * 0.78f)
-            listOf("เวลา", "สิ่งที่พบ", "ระดับ", "สถานะ").forEachIndexed { i, hh -> c.drawText(hh, xs[i] + 5, y + 11.5f, hp) }
-            y += 16
-            if (fs.isEmpty()) { c.drawText("ไม่พบสิ่งผิดปกติระหว่างการเฝ้าระวัง", M + 5, y + 12, paint(9f, color = GREY)); y += 16 }
-            fs.sortedBy { it.firstSeen }.forEach { f ->
-                if (y + 16 > H - 40) return@forEach
-                c.drawText(tf(f.firstSeen).take(5), xs[0] + 5, y + 11, paint(8.8f, color = GREY))
-                c.draw(lay1("${f.title} · ${f.sub}", paint(8.8f, f.level != Level.INFO), xs[2] - xs[1] - 8), xs[1] + 5, y + 1)
-                chip(c, f.level, xs[2] + 5, y + 1, 8f)
-                c.draw(lay1(status(f), paint(8.5f, color = GREY), W - M - xs[3] - 8), xs[3] + 5, y + 1)
-                y += 16; c.drawLine(M, y, W - M, y, stroke(HAIR, 0.6f))
-            }
+        c.drawText("สรุปประมวลผลการปฏิบัติ", M + 12, y + 17, paint(10.5f, true)); c.draw(bl, M + 12, y + 25); y += bl.height + 32f + 12
+        // รายละเอียดจุดที่พบ (จากผลจริง) — ชนิด · ยี่ห้อ/รุ่น หรือ MAC · ปีผลิต · ย่านคลื่น · ลักษณะ/หลักฐาน
+        c.drawText("รายละเอียดจุดที่พบ (จากผลตรวจจริง)", M, y + 11, paint(11f, true)); y += 18
+        val rows = infoRows(o)
+        val pct = floatArrayOf(0.15f, 0.24f, 0.08f, 0.20f, 0.23f)
+        val xs = FloatArray(6).also { a -> a[0] = M; for (i in 0 until 5) a[i + 1] = a[i] + CW * pct[i] }
+        val hp = paint(9f, true, NAVY); c.drawRect(M, y, W - M, y + 17, fill(TINT))
+        listOf("ชนิด", "ยี่ห้อ / รุ่น (หรือ MAC)", "ปีผลิต", "ย่านคลื่น / ความถี่", "ลักษณะ / หลักฐาน", "ระดับ").forEachIndexed { i, hh -> c.drawText(hh, xs[i] + 5, y + 12, hp) }
+        y += 17
+        if (rows.isEmpty()) { c.drawText("ไม่พบสิ่งผิดปกติระหว่างการเฝ้าระวัง — พื้นที่ปกติ", M + 5, y + 12, paint(9f, color = GREY)); y += 16 }
+        rows.forEach { r ->
+            if (y + 16 > H - 38) return@forEach
+            c.draw(lay1(r.type, paint(8.6f, r.level != Level.INFO, if (r.level != Level.INFO) RED else INK), xs[1] - xs[0] - 8), xs[0] + 5, y + 1)
+            c.draw(lay1(r.ident, paint(8.6f), xs[2] - xs[1] - 8), xs[1] + 5, y + 1)
+            c.drawText(r.year, xs[2] + 5, y + 11, paint(8.6f, color = GREY))
+            c.draw(lay1(r.freq, paint(8.6f), xs[4] - xs[3] - 8), xs[3] + 5, y + 1)
+            c.draw(lay1(r.evid, paint(8.4f, color = GREY), xs[5] - xs[4] - 8), xs[4] + 5, y + 1)
+            chip(c, r.level, xs[5] + 5, y + 1, 7.5f)
+            y += 16; c.drawLine(M, y, W - M, y, stroke(HAIR, 0.6f))
         }
         doc.finishPage(p); return no + 1
     }
@@ -570,7 +624,7 @@ object MissionReport {
         c.drawRoundRect(RectF(M, y, W - M, y + boxH), 7f, 7f, stroke(INK, 1.2f))
         c.drawText("สถานการณ์", M + 12, y + 18, paint(8.5f, color = GREY))
         chip(c, lvl, M + 12, y + 24, 12f)
-        c.drawText("สรุปสั้น", M + badgeW + 14, y + 16, paint(10f, true))
+        c.drawText("สรุปประมวลผลการปฏิบัติ", M + badgeW + 14, y + 16, paint(10f, true))
         c.draw(bl, M + badgeW + 14, y + 22)
         y += boxH + 10
 
@@ -704,9 +758,9 @@ object MissionReport {
             c2.draw(chk, M + 12, yy + 26)
             doc.finishPage(p2)
         }
-        // V7.9.2: หน้าอินโฟกราฟิกภาพรวม (แนวตั้ง + แนวนอน) · โหมดละเอียดเพิ่มลำดับเหตุการณ์
-        if (o.infographic) pageNo = infoPage(doc, pageNo, false, bluf, o.detailed)
-        if (o.landscape) pageNo = infoPage(doc, pageNo, true, bluf, o.detailed)
+        // V7.9.2: หน้าอินโฟกราฟิกภาพรวม (แนวตั้ง + แนวนอน) + รายละเอียดจุดที่พบจากผลจริง
+        if (o.infographic) pageNo = infoPage(doc, pageNo, false, o, bluf)
+        if (o.landscape) pageNo = infoPage(doc, pageNo, true, o, bluf)
         if (o.details) pageNo = detailPages(doc, o, pageNo)
 
         // ---------- ภาคผนวก: สิ่งที่เจอทั้งหมด (V6.1) ----------

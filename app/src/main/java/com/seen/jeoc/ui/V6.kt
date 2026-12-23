@@ -1380,7 +1380,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
     val items = listOf(
         Triple("whatsnew", "มีอะไรใหม่", "สิ่งที่เพิ่ม/แก้ในแต่ละเวอร์ชัน · สิ่งที่กำลังจะมา"),
         Triple("signatures", "คลังลายเซ็นสัญญาณ", "เพิ่ม/แก้รายการจำแนกเอง (ชื่อโดรน · OUI · ยกเว้น)"),
-        Triple("report", "รายงาน", "ด่วน · สรุปภารกิจ A4 · เหตุการณ์"),
+        Triple("report", "รายงาน", "ด่วน · สรุปภารกิจ A4 + อินโฟกราฟิก"),
         Triple("response", "แนวทางตอบโต้ (ตั้งรับ)", "เจอโดรน → ช่วยตัดสินใจ · รับอย่างเดียว ไม่กดกวน"),
         Triple("translate", "แปลภาษา", "คุยต่อหน้า · กล่องลอย · วลี (ยังปรับปรุงอยู่)"),
         Triple("checklist", "ตรวจความเสี่ยงอุปกรณ์ของหน่วย", "กล้อง/เราเตอร์ของหน่วยต้องไม่เปิดสู่อินเทอร์เน็ต"),
@@ -1464,13 +1464,12 @@ fun ReportV6(pick: String?) {
             Text(Prefs.reporter.ifBlank { "ยังไม่ระบุผู้รายงาน" }, fontSize = 11.sp, color = pal.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            SegRow(listOf("ด่วน", "สรุปภารกิจ", "เหตุการณ์"), fmt, { fmt = it }, listOf("ข้อความสั้น ส่งทันที", "A4 แยกกลุ่มคลื่น", "ละเอียด + หลักฐาน"))
+            SegRow(listOf("ด่วน", "สรุปภารกิจ"), fmt.coerceAtMost(1), { fmt = it }, listOf("ข้อความสั้น ส่งทันที", "A4 แยกกลุ่มคลื่น + อินโฟกราฟิก"))
         }
         Box(Modifier.weight(1f)) {
             when (fmt) {
                 0 -> QuickReport(pick)
-                1 -> MissionPanel(onQuick = { fmt = 0 })
-                else -> IncidentPanel()
+                else -> MissionPanel(onQuick = { fmt = 0 })
             }
         }
     }
@@ -1582,7 +1581,7 @@ private fun MissionPanel(onQuick: () -> Unit) {
         Pane(Modifier.padding(top = 10.dp), pad = 12.dp) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("สรุปสั้น", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                    Text("สรุปประมวลผลการปฏิบัติ", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
                     Text("  ผบ. อ่านส่วนนี้ก่อน", fontSize = 10.5.sp, color = pal.dim)
                     Spacer(Modifier.weight(1f)); LvlTag(lvl, small = true)
                 }
