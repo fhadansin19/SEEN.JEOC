@@ -723,6 +723,8 @@ fun FindingScreen(
     val reg by GeoStore.registry.collectAsState()
     val live = list.firstOrNull { it.id == id }
     val f = live ?: log[id]
+    var dfTarget by remember { mutableStateOf<String?>(null) }
+    dfTarget?.let { tid -> DfDialog(tid, f?.title ?: "เป้า") { dfTarget = null } }
     Column(Modifier.fillMaxSize()) {
         BackBar("รายละเอียดสิ่งที่ตรวจพบ", onBack)
         if (f == null) { Text("ไม่พบรายการนี้แล้ว", color = pal.dim, modifier = Modifier.padding(16.dp)); return@Column }
@@ -866,10 +868,8 @@ fun FindingScreen(
             val known = f.sigIds.isNotEmpty() && f.sigIds.all { it in reg }
             when (f.type) {
                 FType.DRONE, FType.TRACKER -> {
-                    Btn("ติดตามทิศ", Ico.target, 0, Modifier.weight(1.3f), enabled = f.sigIds.isNotEmpty()) {
-                        val best = f.sigIds.maxByOrNull { Hub.signals.value[it]?.level ?: -200f }
-                        if (best != null) GeoStore.target.value = best
-                        onMap()
+                    Btn("หาทิศ", Ico.target, 0, Modifier.weight(1.3f), enabled = f.sigIds.any { Hub.signals.value[it] != null }) {
+                        dfTarget = f.sigIds.maxByOrNull { Hub.signals.value[it]?.level ?: -200f } ?: f.sigIds.firstOrNull()
                     }
                     Btn(if (known) "ยกเลิกฝ่ายเรา" else "ฝ่ายเรา", Ico.flag, 1, Modifier.weight(1f), enabled = f.sigIds.isNotEmpty()) {
                         f.sigIds.forEach { s -> if ((s in reg) == known) GeoStore.toggleRegistry(s) }
