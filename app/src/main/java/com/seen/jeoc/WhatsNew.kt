@@ -8,6 +8,12 @@ object WhatsNew {
     data class Rel(val ver: String, val date: String, val items: List<String>)
 
     val releases = listOf(
+        Rel("V8.0 Tactical", "ธ.ค. 69", listOf(
+            "เริ่มยกเครื่องสไตล์ Army Tactical JEMSO (Stage 1: ระบบธีม)",
+            "สลับชุดสีได้ 4 แบบ: Dark HUD · Tactical OD · Carbon · NVG Night (+ สว่าง) ที่ ตั้งค่า › ชุดสี",
+            "NVG Night สำหรับกลางคืน/ซุ่ม · ทั้งแอปเปลี่ยนสีทันที",
+            "ถัดไป: เรดาร์เต็มจอ · แผนที่ยุทธวิธี (MGRS/สัญลักษณ์ทหาร) · โหมดสนาม",
+        )),
         Rel("V7.9.3", "ธ.ค. 69", listOf(
             "รายงานเหลือ 2 โหมด: ด่วน · สรุปภารกิจ (เอาโหมดเหตุการณ์ออก)",
             "เปลี่ยน “สรุปสั้น” → “สรุปประมวลผลการปฏิบัติ”",

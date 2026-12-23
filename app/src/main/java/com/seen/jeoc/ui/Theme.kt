@@ -58,6 +58,43 @@ val LightPal = Palette(
     royal = Color(0xFF1F4FD1), onAccent = Color(0xFFFFFFFF),
 )
 
+// ===== V8.0 Tactical skins =====
+/** Tactical OD — เขียวยุทธวิธี/เขียวจอเรดาร์ เน้นสนาม */
+val TacticalPal = Palette(
+    dark = true, bg = Color(0xFF0A0F0A), panel = Color(0xFF111A12), grid = Color(0x2240C060),
+    text = Color(0xFFE9F3E6), dim = Color(0xFF9EB89C), track = Color(0xFF17241A),
+    accent = Color(0xFF8FD14F), danger = Color(0xFFFF5B54), warn = Color(0xFFFFB454),
+    card = Color(0xFF14211A), border = Color(0xFF28402C), muted = Color(0xFF6E856E),
+    gold = Color(0xFFD4AF61), red = Color(0xFFE5141E), suspect = Color(0xFFE6EFE0),
+    royal = Color(0xFF3B7A3B), onAccent = Color(0xFF07140A),
+)
+
+/** Carbon — เทา/คาร์บอน มินิมอล เน้นข้อมูล */
+val CarbonPal = Palette(
+    dark = true, bg = Color(0xFF0E0F11), panel = Color(0xFF16181C), grid = Color(0x18FFFFFF),
+    text = Color(0xFFECEEF2), dim = Color(0xFF9AA0AB), track = Color(0xFF1E2126),
+    accent = Color(0xFF79A7CC), danger = Color(0xFFFF5964), warn = Color(0xFFE0A24D),
+    card = Color(0xFF17191D), border = Color(0xFF2A2E35), muted = Color(0xFF6C7079),
+    gold = Color(0xFFC9A24B), red = Color(0xFFE5141E), suspect = Color(0xFFECEEF2),
+    royal = Color(0xFF3A6EA5), onAccent = Color(0xFF0A0F14),
+)
+
+/** NVG Night — เขียวฟอสเฟอร์ล้วน หรี่แสง (กลางคืน/ซุ่ม) */
+val NvgPal = Palette(
+    dark = true, bg = Color(0xFF030A03), panel = Color(0xFF061206), grid = Color(0x2234FF55),
+    text = Color(0xFF7CFF7A), dim = Color(0xFF3FBF4A), track = Color(0xFF0A1E0A),
+    accent = Color(0xFF39FF6A), danger = Color(0xFFFF5A4A), warn = Color(0xFFE8E86A),
+    card = Color(0xFF071807), border = Color(0xFF104A16), muted = Color(0xFF2A7A30),
+    gold = Color(0xFF8FE08F), red = Color(0xFFFF4D57), suspect = Color(0xFFBFFFB0),
+    royal = Color(0xFF2FA0FF), onAccent = Color(0xFF021002),
+)
+
+/** ชื่อชุดสีสำหรับหน้าตั้งค่า (index ตรงกับ Prefs.skin) */
+val SKIN_NAMES = listOf("Dark HUD", "Tactical OD", "Carbon", "NVG Night", "สว่าง")
+fun paletteOf(skin: Int): Palette = when (skin) {
+    1 -> TacticalPal; 2 -> CarbonPal; 3 -> NvgPal; 4 -> LightPal; else -> DarkPal
+}
+
 val LocalPal = staticCompositionLocalOf { DarkPal }
 
 /** สีของย่าน ปรับให้เข้มขึ้นในโหมดสว่างเพื่อให้อ่านง่าย */
@@ -83,9 +120,9 @@ fun Palette.lvlText(l: Level): Color = when (l) {
 
 @Composable
 fun JeocTheme(content: @Composable () -> Unit) {
-    val mode by Prefs.theme.collectAsState()
-    val dark = when (mode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    val pal = if (dark) DarkPal else LightPal
+    val skin by Prefs.skin.collectAsState()
+    val pal = paletteOf(skin)
+    val dark = pal.dark
     val scheme = if (dark) darkColorScheme(
         primary = pal.accent, onPrimary = pal.onAccent, background = pal.bg, surface = pal.bg,
         onBackground = pal.text, onSurface = pal.text, surfaceVariant = pal.panel, error = pal.danger,

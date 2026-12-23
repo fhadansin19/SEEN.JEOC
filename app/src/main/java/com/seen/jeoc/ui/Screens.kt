@@ -179,7 +179,7 @@ fun LegacyMainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                 }
                 Text(
                     if (pal.dark) "☀" else "☾", fontSize = 20.sp, color = pal.text,
-                    modifier = Modifier.clip(CircleShape).clickable { Prefs.setTheme(if (pal.dark) 1 else 2) }.padding(8.dp),
+                    modifier = Modifier.clip(CircleShape).clickable { Prefs.setSkin(if (pal.dark) 4 else 0) }.padding(8.dp),
                 )
                 OutlinedButton(onClick = onClear, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("ล้าง", fontSize = 12.sp) }
                 Spacer(Modifier.width(6.dp))

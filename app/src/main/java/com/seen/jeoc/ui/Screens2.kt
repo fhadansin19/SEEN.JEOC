@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -887,10 +889,11 @@ fun SdrTab() {
 }
 
 /* ------------------------------------------------------------ ตั้งค่า */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsTab() {
     val pal = LocalPal.current
-    val theme by Prefs.theme.collectAsState()
+    val skin by Prefs.skin.collectAsState()
     var key by rememberSaveable { mutableStateOf(Prefs.aiKey) }
     var model by rememberSaveable { mutableStateOf(Prefs.aiModel) }
     var th by remember { mutableFloatStateOf(Prefs.newSigDbm.toFloat()) }
@@ -908,12 +911,11 @@ fun SettingsTab() {
     }
 
     Scroll {
-        Section("ธีม")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip("ตามระบบ", theme == 0) { Prefs.setTheme(0) }
-            Chip("☀ สว่าง", theme == 1) { Prefs.setTheme(1) }
-            Chip("☾ มืด", theme == 2) { Prefs.setTheme(2) }
+        Section("ชุดสี (Tactical)")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SKIN_NAMES.forEachIndexed { i, nm -> Chip(nm, skin == i) { Prefs.setSkin(i) } }
         }
+        Body("Dark HUD = ค่าเริ่มต้น · NVG Night สำหรับกลางคืน/ซุ่ม · สลับได้ทันที", size = 11, color = pal.dim)
 
         Section("โหมดตั้งรับ")
         Body("เตือนสัญญาณใหม่เมื่อแรงกว่า ${th.toInt()} dBm", size = 13)

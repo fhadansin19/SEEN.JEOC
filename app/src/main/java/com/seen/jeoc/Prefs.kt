@@ -8,13 +8,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object Prefs {
     private var sp: SharedPreferences? = null
 
-    /** 0 = ตามระบบ, 1 = สว่าง, 2 = มืด */
+    /** 0 = ตามระบบ, 1 = สว่าง, 2 = มืด (ใช้ร่วมกับ skin) */
     val theme = MutableStateFlow(2)
+
+    /** ชุดสี V8 Tactical: 0 = Dark HUD, 1 = Tactical OD, 2 = Carbon, 3 = NVG Night, 4 = สว่าง */
+    val skin = MutableStateFlow(0)
 
     fun init(ctx: Context) {
         if (sp != null) return
         sp = ctx.applicationContext.getSharedPreferences("seen_jeoc", Context.MODE_PRIVATE)
         theme.value = int("theme", 2)
+        skin.value = int("skin", 0)
     }
 
     private fun str(k: String, d: String) = sp?.getString(k, d) ?: d
@@ -31,6 +35,7 @@ object Prefs {
     }
 
     fun setTheme(v: Int) { theme.value = v; put("theme", v) }
+    fun setSkin(v: Int) { skin.value = v; put("skin", v) }
 
     var aiKey: String get() = str("aiKey", ""); set(v) = put("aiKey", v.trim())
     var aiModel: String get() = str("aiModel", "claude-sonnet-5-5"); set(v) = put("aiModel", v.trim())
