@@ -103,4 +103,13 @@ object Prefs {
 
     /** V7.6 เวอร์ชันล่าสุดที่ผู้ใช้เห็นหน้า "มีอะไรใหม่" แล้ว (ว่าง = ยังไม่เคยเห็น) */
     var lastWhatsNew: String get() = str("lastWhatsNew", ""); set(v) = put("lastWhatsNew", v.trim())
+
+    // V7.9 คลังลายเซ็นสัญญาณ (ผู้ใช้เพิ่ม/แก้เองได้) — เก็บเป็นข้อความบรรทัดละรายการ
+    var sigDroneNames: String get() = str("sigDroneNames", ""); set(v) = put("sigDroneNames", v)
+    var sigDroneOuis: String get() = str("sigDroneOuis", ""); set(v) = put("sigDroneOuis", v)
+    var sigNotDrone: String get() = str("sigNotDrone", ""); set(v) = put("sigNotDrone", v)
+    private fun lines(s: String) = s.split('\n', ',').map { it.trim() }.filter { it.isNotBlank() }
+    fun sigDroneNameList() = lines(sigDroneNames).map { it.uppercase() }
+    fun sigDroneOuiList() = lines(sigDroneOuis).map { it.uppercase() }
+    fun sigNotDroneList() = lines(sigNotDrone).map { it.uppercase() }
 }

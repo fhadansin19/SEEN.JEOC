@@ -1,6 +1,7 @@
 package com.seen.jeoc.scan
 
 import com.seen.jeoc.Kind
+import com.seen.jeoc.Prefs
 
 /** ฐานข้อมูลอย่างง่ายสำหรับจัดประเภทสัญญาณว่าเข้าข่ายโดรนหรือไม่ (แก้ไข/เพิ่มได้) */
 object DroneDb {
@@ -48,15 +49,22 @@ object DroneDb {
 
     fun classify(name: String?, mac: String): Pair<Kind, String?> {
         val up = name?.uppercase().orEmpty()
+        val macU = mac.uppercase()
+        // V7.9 คลังลายเซ็น (ผู้ใช้) — รายการ "ไม่ใช่โดรน" มาก่อนสุด เพื่อยกเว้นได้
+        Prefs.sigNotDroneList().firstOrNull { it.isNotBlank() && up.contains(it) }?.let { return Kind.NORMAL to "ยกเว้น (คลังลายเซ็น): $it" }
         accessoryPatterns.firstOrNull { up.contains(it.first) }?.let {
             return Kind.NORMAL to "อุปกรณ์เสริม: ${it.second} (ไม่ใช่โดรน)"
         }
         // Remote ID ผ่าน Wi-Fi: DJI และโดรนมาตรฐานออกอากาศเป็นเครือข่ายชื่อ "RID-<ซีเรียล 20 หลัก>"
         if (up.startsWith("RID-") || up.startsWith("RID_")) return Kind.DRONE to "Remote ID (Wi-Fi): ชื่อ $name"
         ouiVendor(mac)?.let { return Kind.DRONE to "OUI: $it" }
+        // V7.9 OUI ที่ผู้ใช้เพิ่มเอง
+        Prefs.sigDroneOuiList().firstOrNull { it.isNotBlank() && macU.startsWith(it) }?.let { return Kind.DRONE to "OUI (คลังลายเซ็น): $it" }
         // มือถือ/อุปกรณ์ส่วนตัว — จัดเป็นปกติ กันการจำแนกเป็นโดรนผิด (เช่น "TECNO SPARK 30C")
         phonePatterns.firstOrNull { up.contains(it) }?.let { return Kind.NORMAL to "อุปกรณ์มือถือ/ส่วนตัว (ไม่ใช่โดรน): $it" }
         dronePatterns.firstOrNull { up.contains(it) }?.let { return Kind.DRONE to "ชื่อตรง: $it" }
+        // V7.9 ชื่อโดรนที่ผู้ใช้เพิ่มเอง
+        Prefs.sigDroneNameList().firstOrNull { it.isNotBlank() && up.contains(it) }?.let { return Kind.DRONE to "ชื่อ (คลังลายเซ็น): $it" }
         suspectPatterns.firstOrNull { up.contains(it) }?.let { return Kind.SUSPECT to "ชื่อคล้าย: $it" }
         return Kind.NORMAL to null
     }

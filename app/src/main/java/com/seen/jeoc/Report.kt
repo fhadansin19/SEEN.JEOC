@@ -195,10 +195,30 @@ object IncidentReport {
         }
 
         if (o.timeline) {
-            p.heading("3. ลำดับเหตุการณ์")
-            val ev = events.filter { it.sev != Sev.INFO || targets.isNotEmpty() }.takeLast(40)
+            p.heading("3. เหตุการณ์ (แยกตามประเภท)")
+            val ev = events.filter { it.sev != Sev.INFO || targets.isNotEmpty() }.takeLast(60)
             if (ev.isEmpty()) p.text("ไม่มีเหตุการณ์")
-            ev.forEach { e -> p.text("${tf(e.t)}  [${e.sev.th}] ${e.title} — ${scrub(e.detail, keep, o.hideMac)}", 9.5f, after = 2f) }
+            else {
+                // V7.9 จัดกลุ่มตามประเภทก่อน แล้วเรียงเวลาในกลุ่ม
+                fun bucket(e: Event): String {
+                    val s = (e.title + " " + e.detail)
+                    return when {
+                        s.contains("อากาศยาน") || s.contains("ADS-B") || s.contains("เครื่องบิน") -> "อากาศยาน"
+                        s.contains("โดรน") || s.contains("Remote ID") || s.contains("FPV") || s.contains("Shahed") -> "โดรน"
+                        s.contains("รบกวน") || s.contains("GNSS") || s.contains("spoof") || s.contains("กวน") -> "คลื่นรบกวน / GNSS"
+                        s.contains("กล้อง") || s.contains("ดักฟัง") -> "ดักฟัง / กล้อง"
+                        s.contains("คลื่น") || s.contains("วิทยุ") || s.contains("SDR") || s.contains("MHz") -> "คลื่นวิทยุ / SDR"
+                        else -> "อื่น ๆ"
+                    }
+                }
+                val order = listOf("อากาศยาน", "โดรน", "คลื่นรบกวน / GNSS", "ดักฟัง / กล้อง", "คลื่นวิทยุ / SDR", "อื่น ๆ")
+                ev.groupBy { bucket(it) }.toList()
+                    .sortedBy { order.indexOf(it.first).let { i -> if (i < 0) 99 else i } }
+                    .forEach { (b, list) ->
+                        p.text("■ $b (${list.size})", 11f, after = 2f)
+                        list.sortedBy { it.t }.forEach { e -> p.text("${tf(e.t)}  [${e.sev.th}] ${e.title} — ${scrub(e.detail, keep, o.hideMac)}", 9.5f, indent = 10f, after = 2f) }
+                    }
+            }
         }
 
         if (o.gnss) {

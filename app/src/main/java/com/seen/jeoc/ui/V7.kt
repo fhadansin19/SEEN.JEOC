@@ -18,12 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.seen.jeoc.Prefs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -325,5 +329,60 @@ private fun WnBullet(text: String, dot: Color, textColor: Color) {
     Row(Modifier.padding(vertical = 3.dp)) {
         Box(Modifier.padding(top = 6.dp, end = 8.dp).size(6.dp).clip(RoundedCornerShape(3.dp)).background(dot))
         Text(text, fontSize = 13.sp, color = textColor, lineHeight = 19.sp)
+    }
+}
+
+/* ============================================================ V7.9 คลังลายเซ็นสัญญาณ */
+
+@Composable
+fun SignatureScreen() {
+    val pal = LocalPal.current
+    var dn by remember { mutableStateOf(Prefs.sigDroneNames) }
+    var oui by remember { mutableStateOf(Prefs.sigDroneOuis) }
+    var nd by remember { mutableStateOf(Prefs.sigNotDrone) }
+    var saved by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Text("คลังลายเซ็นสัญญาณ", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.padding(top = 8.dp))
+        Text("เพิ่ม/แก้รายการจำแนกเองเพื่อสอบเทียบกับของจริงในพื้นที่ · 1 รายการต่อบรรทัด · มีผลทันทีหลังบันทึก", fontSize = 11.5.sp, color = pal.dim, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+
+        SigField("ชื่อที่ให้ถือว่าเป็นโดรน", "เช่น ชื่อ SSID/BLE ของโดรนรุ่นใหม่ที่พบ (พิมพ์บางส่วนได้ เช่น X-UAV)", dn, GOLDC) { dn = it }
+        SigField("OUI ผู้ผลิตโดรน (3 ไบต์แรก MAC)", "เช่น AA:BB:CC — ใส่ได้หลายบรรทัด", oui, Color(0xFF4FA3FF)) { oui = it }
+        SigField("ยกเว้น — ไม่ใช่โดรน", "ชื่อที่ไม่ให้นับเป็นโดรน (เช่น ชื่ออุปกรณ์ฝ่ายเราที่ชนรูปแบบ)", nd, GREEN) { nd = it }
+
+        Button(
+            onClick = { Prefs.sigDroneNames = dn; Prefs.sigDroneOuis = oui; Prefs.sigNotDrone = nd; saved = true },
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        ) { Text("บันทึกคลังลายเซ็น") }
+        if (saved) Text("✓ บันทึกแล้ว — ใช้ทันทีกับการสแกนครั้งต่อไป", fontSize = 12.sp, color = GREEN, modifier = Modifier.padding(top = 8.dp))
+
+        Text("ค่าพื้นฐานในระบบ (แก้ไม่ได้ที่นี่ แต่ของที่เพิ่มด้านบนจะถูกนำมารวม):", fontSize = 11.5.sp, color = pal.dim, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.card).border(1.dp, pal.border, RoundedCornerShape(12.dp)).padding(12.dp)) {
+            InfoLine("โดรน (ชื่อ)", "DJI · Mavic · Phantom · Tello · Parrot · Autel · FPV · UAV …")
+            InfoLine("OUI โดรน", "DJI · Parrot · Skydio · Autel")
+            InfoLine("ยกเว้นอัตโนมัติ", "กิมบอล/กล้อง DJI (RS/Ronin/Osmo) · มือถือ (TECNO/Galaxy/iPhone …)")
+        }
+        Text("หมายเหตุ: Remote ID และ OUI เป็นหลักฐานที่น่าเชื่อถือกว่าการจับชื่อ · ควรทดสอบกับอุปกรณ์จริงก่อนใช้งานภารกิจ", fontSize = 11.sp, color = pal.muted, modifier = Modifier.padding(vertical = 14.dp))
+    }
+}
+
+@Composable
+private fun SigField(title: String, hint: String, value: String, accent: Color, onChange: (String) -> Unit) {
+    val pal = LocalPal.current
+    Column(Modifier.padding(bottom = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(accent)); Spacer(Modifier.width(8.dp))
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+        }
+        Text(hint, fontSize = 11.sp, color = pal.muted, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+        OutlinedTextField(value, onChange, modifier = Modifier.fillMaxWidth().heightIn(min = 92.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp))
+    }
+}
+
+@Composable
+private fun InfoLine(k: String, v: String) {
+    val pal = LocalPal.current
+    Row(Modifier.padding(vertical = 4.dp)) {
+        Text("$k: ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
+        Text(v, fontSize = 12.sp, color = pal.dim, modifier = Modifier.weight(1f))
     }
 }

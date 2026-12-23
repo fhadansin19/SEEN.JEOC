@@ -12,6 +12,7 @@ enum class RGroup(val th: String, val short: String, val threat: Boolean) {
     WIFI("Wi‑Fi จุดกระจาย", "Wi‑Fi", false),
     BLE("Bluetooth อุปกรณ์ส่วนตัว", "Bluetooth", false),
     WATCH("นาฬิกา / สายรัดข้อมือ", "นาฬิกา", false),
+    PHONE("โทรศัพท์มือถือ", "มือถือ", false),
     CELL("เสาโทรศัพท์มือถือ", "เสา", false),
     AIR("อากาศยาน (ADS‑B)", "อากาศยาน", false),
     UNKNOWN("ไม่ทราบประเภท", "ไม่ทราบ", false),
@@ -48,6 +49,7 @@ object Groups {
         SigCat.CELL -> RGroup.CELL
         SigCat.AP -> RGroup.WIFI
         SigCat.WATCH -> RGroup.WATCH
+        SigCat.PHONE -> RGroup.PHONE
         SigCat.PERSONAL -> if (v.sig.band == Band.BLE) RGroup.BLE else RGroup.WIFI
         SigCat.UNKNOWN -> RGroup.UNKNOWN
     }
@@ -124,6 +126,11 @@ object Groups {
                 RGroup.WATCH -> {
                     val top = gv.maxByOrNull { it.sig.maxLevel }
                     val note = if (gv.isEmpty()) "ไม่พบ" else "นาฬิกา/สายรัดข้อมือ ${gv.size}" + (top?.let { " · แรงสุด ${it.sig.maxLevel.toInt()} dBm" } ?: "") + " · ตามล่าได้"
+                    GroupSum(g, gv.size, lvl, note, gf, gv)
+                }
+                RGroup.PHONE -> {
+                    val top = gv.maxByOrNull { it.sig.maxLevel }
+                    val note = if (gv.isEmpty()) "ไม่พบ" else "โทรศัพท์มือถือ ${gv.size}" + (top?.let { " · แรงสุด ${it.sig.maxLevel.toInt()} dBm" } ?: "")
                     GroupSum(g, gv.size, lvl, note, gf, gv)
                 }
                 RGroup.CELL -> GroupSum(g, gv.size, lvl,

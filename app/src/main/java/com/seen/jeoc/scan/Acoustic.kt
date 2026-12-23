@@ -190,16 +190,16 @@ object Acoustic {
             cls = Cls.SPEECH; speech = true; conf = 60
         } else if (!hasTone || harmCount == 0) {
             cls = Cls.NONE; conf = 0
-        } else if (stable && f0 in 55f..230f && harmCount >= 4 && lowBand > 14f) {
-            // Shahed / ลูกสูบ: โทนต่ำ ฮาร์มอนิกยาว
+        } else if (stable && f0 in 55f..230f && harmCount >= 5 && lowBand > 16f) {
+            // Shahed / ลูกสูบ: โทนต่ำ ฮาร์มอนิกยาว (V7.9 เข้มขึ้น: ฮาร์มอนิก ≥5, ย่านต่ำแรงขึ้น)
             cls = Cls.SHAHED
             conf = score(tonalProm, 18f, harmCount * 7f, 42f, if (trend == Trend.CLOSING) 10f else 0f)
-        } else if (stable && highBand > 10f && highBand > lowBand) {
-            // FPV: เสียงแหลมย่านสูงเด่น
+        } else if (stable && highBand > 12f && highBand > lowBand + 3f) {
+            // FPV: เสียงแหลมย่านสูงเด่น (V7.9 เข้มขึ้น: ต้องเด่นกว่าย่านต่ำชัดเจน)
             cls = Cls.FPV
             conf = score(highBand, 20f, tonalProm, 20f, if (trend == Trend.CLOSING) 10f else 0f)
-        } else if (stable && f0 in 90f..360f && harmCount >= 2) {
-            // ปีกตรึง: โทนกลางคงที่มาก
+        } else if (rel < 0.08f && f0Hist.size >= 10 && f0 in 90f..360f && harmCount >= 3) {
+            // ปีกตรึง: โทนกลางคงที่มาก (V7.9 เข้มขึ้น: นิ่งกว่าเดิม, ฮาร์มอนิก ≥3)
             cls = Cls.FIXEDWING
             conf = score(tonalProm, 18f, (1f - rel) * 40f, 30f, harmCount * 4f)
         } else {
@@ -236,7 +236,7 @@ object Acoustic {
         } else {
             detectFrames = maxOf(0, detectFrames - 3)
         }
-        val sustained = detectFrames >= 12            // ~1 วินาที
+        val sustained = detectFrames >= 15            // V7.9 ~1.25 วินาที (เข้มขึ้น ลดจับแวบเดียว)
         val needsConfirm = isDrone  // เสียงอย่างเดียวต้องยืนยันด้วยสายตา/วิทยุเสมอ
 
         val prev = result.value

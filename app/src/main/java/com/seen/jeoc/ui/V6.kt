@@ -237,6 +237,22 @@ fun typeIcon(f: Finding): ImageVector = when (f.type) {
     FType.NEWSIG -> Ico.wifi
 }
 
+// V7.9 ป้ายชนิดแหล่งหลักฐาน (สำหรับมิเตอร์ความเชื่อมั่น)
+fun srcLabel(k: SrcKind): String = when (k) {
+    SrcKind.WIFI -> "Wi-Fi"; SrcKind.BLE -> "BLE"; SrcKind.MIC -> "เสียง"; SrcKind.GNSS -> "GNSS"
+    SrcKind.SDR -> "SDR"; SrcKind.AIR -> "อากาศยาน"; SrcKind.RID -> "Remote ID"
+}
+
+// V7.9 ประเมิน % ความเชื่อมั่นว่าเป็นโดรน จากหลักฐาน + การยืนยัน
+fun confPct(f: Finding, confirmed: Boolean, cleared: Boolean): Int {
+    if (cleared) return 5
+    val base = when (f.confidence) { "สูง" -> 78; "กลาง" -> 58; "ต่ำ" -> 34; else -> 50 }
+    val kinds = f.sources.map { it.kind }.distinct().size
+    var p = base + (kinds - 1) * 8
+    if (confirmed || f.sources.any { it.kind == SrcKind.RID }) p = maxOf(p, 95)
+    return p.coerceIn(5, 99)
+}
+
 fun srcIcon(k: SrcKind): ImageVector = when (k) {
     SrcKind.WIFI -> Ico.wifi; SrcKind.BLE -> Ico.bt; SrcKind.MIC -> Ico.mic; SrcKind.GNSS -> Ico.gnss
     SrcKind.SDR -> Ico.sdr; SrcKind.AIR -> Ico.plane; SrcKind.RID -> Ico.drone
@@ -661,6 +677,39 @@ fun FindingScreen(
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Fact(f.dbm?.let { "${it.toInt()} dBm" } ?: "—", "แรงสัญญาณ", Modifier.weight(1f))
                 Fact(f.confidence, "ความมั่นใจ", Modifier.weight(1f), pal.accent)
+            }
+            if (f.type == FType.DRONE) {
+                val verdicts by com.seen.jeoc.Review.verdict.collectAsState()
+                val confirmed = verdicts[f.id] == "ok"
+                val cleared = verdicts[f.id] == "no"
+                val pct = confPct(f, confirmed, cleared)
+                val barC = when { pct >= 80 -> pal.danger; pct >= 55 -> Color(0xFFE9C46A); else -> pal.dim }
+                Pane(Modifier.padding(top = 10.dp), bg = pal.card, pad = 14.dp) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("ความเชื่อมั่นว่าเป็นโดรน", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text, modifier = Modifier.weight(1f))
+                            Text("$pct%", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = barC)
+                        }
+                        Box(Modifier.fillMaxWidth().height(10.dp).padding(top = 7.dp).clip(RoundedCornerShape(5.dp)).background(pal.border)) {
+                            Box(Modifier.fillMaxWidth(pct / 100f).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(barC))
+                        }
+                        val kinds = f.sources.map { it.kind }.distinct()
+                        Text(
+                            "หลักฐาน: " + (if (kinds.isEmpty()) "—" else kinds.joinToString(" + ") { srcLabel(it) }) +
+                                (if (confirmed) " · เจ้าหน้าที่ยืนยันแล้ว" else if (cleared) " · ตรวจแล้วไม่ใช่" else ""),
+                            fontSize = 11.sp, color = pal.dim, modifier = Modifier.padding(top = 7.dp),
+                        )
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Btn(if (confirmed) "✓ ยืนยันแล้ว" else "ยืนยันว่าเป็นโดรน", Ico.drone, if (confirmed) 0 else 1, Modifier.weight(1.4f)) {
+                                com.seen.jeoc.Review.set(f.id, if (confirmed) null else "ok")
+                            }
+                            Btn(if (cleared) "✓ ไม่ใช่" else "ตรวจแล้วไม่ใช่", Ico.shield, 1, Modifier.weight(1f)) {
+                                com.seen.jeoc.Review.set(f.id, if (cleared) null else "no")
+                            }
+                        }
+                        Text("ยืนยันแล้วจะผูกเข้ารายงานว่า “เจ้าหน้าที่ยืนยัน”", fontSize = 10.sp, color = pal.muted, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
             }
             if (f.bearing != null) CompassWarn(Modifier.padding(top = 8.dp))
             if (f.bearing == null && f.posKind?.contains("ตำแหน่งเรา") == true && f.type != FType.AIRCRAFT) {
@@ -1246,6 +1295,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
     val pal = LocalPal.current
     val items = listOf(
         Triple("whatsnew", "มีอะไรใหม่", "สิ่งที่เพิ่ม/แก้ในแต่ละเวอร์ชัน · สิ่งที่กำลังจะมา"),
+        Triple("signatures", "คลังลายเซ็นสัญญาณ", "เพิ่ม/แก้รายการจำแนกเอง (ชื่อโดรน · OUI · ยกเว้น)"),
         Triple("report", "รายงาน", "ด่วน · สรุปภารกิจ A4 · เหตุการณ์"),
         Triple("response", "แนวทางตอบโต้ (ตั้งรับ)", "เจอโดรน → ช่วยตัดสินใจ · รับอย่างเดียว ไม่กดกวน"),
         Triple("translate", "แปลภาษา", "คุยต่อหน้า · กล่องลอย · วลี (ยังปรับปรุงอยู่)"),
@@ -1260,14 +1310,15 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("addons", "อุปกรณ์เสริม & ส่วนเสริม", "Plugin ซอฟต์แวร์ + ฮาร์ดแวร์ที่ต่อเพิ่มได้"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val badges = mapOf("whatsnew" to APP_VERSION, "response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
-    val icons = mapOf("whatsnew" to Ico.list, "response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("whatsnew" to APP_VERSION, "signatures" to "ใหม่", "response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่")
+    val icons = mapOf("whatsnew" to Ico.list, "signatures" to Ico.detect, "response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
             Box(Modifier.weight(1f)) {
                 when (sub) {
                     "whatsnew" -> WhatsNewScreen()
+                    "signatures" -> SignatureScreen()
                     "report" -> ReportV6(reportPick)
                     "response" -> ResponseGuideScreen()
                     "camera" -> CameraEoScreen()
@@ -1861,6 +1912,7 @@ fun groupIcon(g: RGroup): ImageVector = when (g) {
     RGroup.WIFI -> Ico.wifi
     RGroup.BLE -> Ico.bt
     RGroup.WATCH -> Ico.watch
+    RGroup.PHONE -> Ico.phone
     RGroup.CELL -> Ico.radar
     RGroup.AIR -> Ico.plane
     RGroup.UNKNOWN -> Ico.list
