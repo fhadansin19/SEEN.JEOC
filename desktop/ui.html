@@ -93,6 +93,8 @@ label.f{display:block;font-size:12.5px;color:var(--dim);margin:10px 0 4px}
 #map{height:calc(100vh - 165px);min-height:440px;border-radius:14px;border:1px solid var(--line)}
 .mapwrap .card{height:calc(100vh - 165px);min-height:440px}
 .leaflet-container{background:#0E121A}
+.dkmap{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) grayscale(.1)}
+.leaflet-control-attribution{background:rgba(11,13,18,.7)!important;color:#7C8594!important}.leaflet-control-attribution a{color:#9AA3B2!important}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9999}
 .modal .box{width:520px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px}
 .warm{display:flex;align-items:center;gap:14px}
@@ -272,7 +274,7 @@ function focusRid(lat,lon){if(mapObj)mapObj.setView([lat,lon],17)}
 function drawMap(){
   const el=document.getElementById('map'); if(!el||typeof L==='undefined'){ if(el) el.innerHTML='<div class="empty">โหลดแผนที่ไม่ได้ (ต้องใช้อินเทอร์เน็ต)</div>'; return;}
   if(!mapObj||mapObj._container!==el){mapObj=L.map(el,{zoomControl:true}).setView(S.loc?[S.loc.lat,S.loc.lon]:[13.75,100.5],S.loc?16:6);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(mapObj); mapLayer=L.layerGroup().addTo(mapObj)}
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'dkmap',crossOrigin:true,attribution:'© OpenStreetMap'}).addTo(mapObj); mapLayer=L.layerGroup().addTo(mapObj)}
   mapLayer.clearLayers();
   if(S.loc){L.circle([S.loc.lat,S.loc.lon],{radius:S.loc.acc||30,color:'#4AA8FF',weight:1,fillOpacity:.12}).addTo(mapLayer);
     L.circleMarker([S.loc.lat,S.loc.lon],{radius:7,color:'#fff',weight:2.5,fillColor:'#4AA8FF',fillOpacity:1}).bindTooltip('เครื่องนี้').addTo(mapLayer)}
