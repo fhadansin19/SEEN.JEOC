@@ -41,9 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.seen.jeoc.Bearing
 import com.seen.jeoc.GeoStore
 import com.seen.jeoc.Hub
 import com.seen.jeoc.HuntAudio
+import com.seen.jeoc.Locator
 import com.seen.jeoc.Sweep
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,7 +95,7 @@ object DF {
 }
 
 @Composable
-fun DfDialog(targetId: String, title: String, onClose: () -> Unit) {
+fun DfDialog(targetId: String?, title: String, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val pal = LocalPal.current
         Surface(color = pal.bg, modifier = Modifier.fillMaxSize()) { DfScreen(targetId, title, onClose) }
@@ -101,35 +103,44 @@ fun DfDialog(targetId: String, title: String, onClose: () -> Unit) {
 }
 
 @Composable
-private fun DfScreen(targetId: String, title: String, onClose: () -> Unit) {
+private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
     val pal = LocalPal.current
     val ctx = LocalContext.current
 
+    // โหมดแหล่งที่มา: 0 = วิทยุ (RF), 1 = เสียง (acoustic). ไม่มีสัญญาณ RF → ล็อกที่เสียง
+    var mode by remember(targetId) { mutableIntStateOf(if (targetId == null) 1 else 0) }
+    val isSound = mode == 1
+    val mapKey = if (isSound) "sound" else (targetId ?: "sound")
+
     DisposableEffect(targetId) {
         GeoStore.startCompass(ctx)
-        Sweep.start(targetId)
-        onDispose { runCatching { HuntAudio.stop() }; Sweep.stop(); GeoStore.stopCompass(ctx) }
+        if (targetId != null) Sweep.start(targetId)
+        onDispose { runCatching { HuntAudio.stop() }; if (targetId != null) Sweep.stop(); GeoStore.stopCompass(ctx) }
     }
 
     val heading by GeoStore.heading.collectAsState()
     val acc by GeoStore.compassAcc.collectAsState()
     val me by GeoStore.me.collectAsState()
     val sigs by Hub.signals.collectAsState()
+    val audioLv by Hub.audioLevel.collectAsState()
     val trail by Sweep.trail.collectAsState()
     val hunting by HuntAudio.on.collectAsState()
     val lobs by DF.lobs.collectAsState()
     val fix by DF.fix.collectAsState()
 
-    val level = sigs[targetId]?.level
-    val polar = remember(targetId) { FloatArray(24) { Float.NaN } }
-    var ver by remember { mutableIntStateOf(0) }
+    // ค่าความแรงปัจจุบันตามโหมด: RF = dBm, เสียง = ระดับไมค์ (dB, ยิ่งมากยิ่งดัง)
+    val level: Float? = if (isSound) (if (audioLv.isNaN()) null else audioLv) else targetId?.let { sigs[it]?.level }
+    val polar = remember(targetId, mode) { FloatArray(24) { Float.NaN } }
+    var ver by remember(targetId, mode) { mutableIntStateOf(0) }
 
-    // เก็บ RSSI สูงสุดต่อทิศ (ช่องละ 15°) ระหว่างหมุนตัว
-    LaunchedEffect(targetId) {
+    // เก็บค่าสูงสุดต่อทิศ (ช่องละ 15°) ระหว่างหมุนตัว
+    LaunchedEffect(targetId, mode) {
         while (true) {
             val h = GeoStore.heading.value
-            val lv = Hub.signals.value[targetId]?.level
-            if (h != null && lv != null && lv > -110f) {
+            val lv = if (isSound) { val a = Hub.audioLevel.value; if (a.isNaN()) null else a }
+            else targetId?.let { Hub.signals.value[it]?.level }
+            val thr = if (isSound) -120f else -110f
+            if (h != null && lv != null && lv > thr) {
                 val b = ((((h % 360f) + 360f) % 360f) / 15f).toInt().coerceIn(0, 23)
                 if (polar[b].isNaN() || lv > polar[b]) { polar[b] = lv; ver++ }
             }
@@ -142,6 +153,8 @@ private fun DfScreen(targetId: String, title: String, onClose: () -> Unit) {
     val peakIdx = valid.maxByOrNull { it.value }?.index
     val bearing = peakIdx?.let { it * 15f + 7.5f }
     val coverage = valid.size
+    val vmin = valid.minOfOrNull { it.value } ?: -100f
+    val vmax = valid.maxOfOrNull { it.value } ?: -40f
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,6 +166,28 @@ private fun DfScreen(targetId: String, title: String, onClose: () -> Unit) {
             Text("ปิด", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accent,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onClose() }.padding(horizontal = 10.dp, vertical = 6.dp))
         }
+
+        // แหล่งที่มาที่ใช้หาทิศ: วิทยุ (RF) หรือ เสียง (acoustic)
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @Composable fun seg(idx: Int, txt: String, ic: Int, on: Boolean) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                        .background(if (on) pal.accent.copy(alpha = 0.18f) else pal.card)
+                        .border(1.dp, if (on) pal.accent else pal.border, RoundedCornerShape(10.dp))
+                        .let { if (targetId != null || idx == 1) it.clickable { mode = idx } else it }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Ic(ic, if (on) pal.accent else pal.dim, 16.dp); Spacer(Modifier.width(6.dp))
+                        Text(txt, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) pal.accent else pal.dim)
+                    }
+                }
+            }
+            seg(0, "วิทยุ (RF)", Ico.waves, !isSound)
+            seg(1, "เสียง", Ico.mic, isSound)
+        }
+        if (isSound) Text("หาทิศจากเสียงโดรน/มอเตอร์ — เล็งไมค์ (ปลายล่างมือถือ) ไปทางเสียง แล้วหมุนช้าๆ", fontSize = 11.5.sp, color = pal.muted, modifier = Modifier.padding(top = 6.dp))
 
         // ===== 1) เข็มทิศ + กราฟโพลาร์หมุนตัว =====
         Spacer(Modifier.height(10.dp))
@@ -169,9 +204,10 @@ private fun DfScreen(targetId: String, title: String, onClose: () -> Unit) {
                     listOf(1f, 0.66f, 0.33f).forEach { k -> drawCircle(pal.border, R * k, Offset(cx, cy), style = Stroke(1.5f)) }
                     for (d in 0 until 360 step 30) drawLine(pal.border.copy(alpha = 0.5f), Offset(cx, cy), pol(R, d.toFloat()), 1f)
                     // กราฟโพลาร์ RSSI ต่อทิศ
+                    val rng = (vmax - vmin).coerceAtLeast(1f)
                     bins.forEachIndexed { i, v ->
                         if (v.isNaN()) return@forEachIndexed
-                        val fr = ((v + 90f) / 55f).coerceIn(0.06f, 1f)
+                        val fr = (0.12f + 0.88f * ((v - vmin) / rng)).coerceIn(0.06f, 1f)
                         val deg = i * 15f + 7.5f
                         val col = if (i == peakIdx) pal.danger else pal.accent
                         drawLine(col.copy(alpha = if (i == peakIdx) 1f else 0.6f), pol(R * 0.08f, deg), pol(R * fr, deg), if (i == peakIdx) 6f else 4f)
@@ -202,29 +238,47 @@ private fun DfScreen(targetId: String, title: String, onClose: () -> Unit) {
             if (acc < 2) Text("⚠ เข็มทิศยังไม่แม่น — หมุนมือถือเป็นเลข 8 เพื่อคาลิเบรต", fontSize = 11.5.sp, color = pal.warn, modifier = Modifier.padding(top = 4.dp))
         }
 
-        // ===== 2) ไกเกอร์ ร้อน–เย็น =====
-        val bars = Sweep.bars(level ?: Float.NaN)
-        val (trendTxt, _) = Sweep.trend()
-        Pane(Modifier.fillMaxWidth().padding(top = 10.dp), bg = pal.card) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Ic(Ico.waves, pal.accent, 18.dp); Spacer(Modifier.width(7.dp))
-                Text("ไกเกอร์ ร้อน–เย็น", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
-                Spacer(Modifier.weight(1f))
-                Text(if (hunting) "■ ปิดเสียง" else "▶ เปิดเสียง", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    color = pal.accent, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { HuntAudio.toggle() }.padding(horizontal = 8.dp, vertical = 4.dp))
-            }
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                repeat(5) { i ->
-                    Box(Modifier.padding(end = 4.dp).height(16.dp).width(26.dp).clip(RoundedCornerShape(3.dp))
-                        .background(if (i < bars) pal.accent else pal.track))
+        // ===== 2) ไกเกอร์ (RF) / มิเตอร์ความดัง (เสียง) =====
+        if (!isSound) {
+            val bars = Sweep.bars(level ?: Float.NaN)
+            val (trendTxt, _) = Sweep.trend()
+            Pane(Modifier.fillMaxWidth().padding(top = 10.dp), bg = pal.card) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Ic(Ico.waves, pal.accent, 18.dp); Spacer(Modifier.width(7.dp))
+                    Text("ไกเกอร์ ร้อน–เย็น", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (hunting) "■ ปิดเสียง" else "▶ เปิดเสียง", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        color = pal.accent, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { HuntAudio.toggle() }.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
-                Spacer(Modifier.width(10.dp))
-                Text(level?.let { "${it.toInt()} dBm · $trendTxt" } ?: "ไม่พบสัญญาณขณะนี้", fontSize = 13.sp, color = pal.dim)
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(5) { i ->
+                        Box(Modifier.padding(end = 4.dp).height(16.dp).width(26.dp).clip(RoundedCornerShape(3.dp))
+                            .background(if (i < bars) pal.accent else pal.track))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(level?.let { "${it.toInt()} dBm · $trendTxt" } ?: "ไม่พบสัญญาณขณะนี้", fontSize = 13.sp, color = pal.dim)
+                }
             }
-        }
-        // ปุ่มเปิด/ปิดเสียงไกเกอร์ (คลิกทั้งแถบด้านบนก็ได้)
-        Btn(if (hunting) "ปิดเสียงไกเกอร์" else "เปิดเสียงไกเกอร์", Ico.waves, if (hunting) 1 else 0, Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            HuntAudio.toggle()
+            Btn(if (hunting) "ปิดเสียงไกเกอร์" else "เปิดเสียงไกเกอร์", Ico.waves, if (hunting) 1 else 0, Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                HuntAudio.toggle()
+            }
+        } else {
+            val sbars = level?.let { (((it - vmin) / (vmax - vmin).coerceAtLeast(1f)) * 5f).toInt().coerceIn(0, 5) } ?: 0
+            Pane(Modifier.fillMaxWidth().padding(top = 10.dp), bg = pal.card) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Ic(Ico.mic, pal.accent, 18.dp); Spacer(Modifier.width(7.dp))
+                    Text("มิเตอร์ความดัง (เสียง)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(5) { i ->
+                        Box(Modifier.padding(end = 4.dp).height(16.dp).width(26.dp).clip(RoundedCornerShape(3.dp))
+                            .background(if (i < sbars) pal.accent else pal.track))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(level?.let { "${it.toInt()} dB" } ?: "ยังไม่ได้ยินเสียง — เปิดสแกนเสียงไว้", fontSize = 13.sp, color = pal.dim)
+                }
+                Text("หมุนช้าๆ ให้ครบรอบ ทิศที่ดังสุดคือทิศของแหล่งเสียง", fontSize = 11.5.sp, color = pal.muted, modifier = Modifier.padding(top = 6.dp))
+            }
         }
 
         // ===== 3) เดินตัดเส้น (LOB) =====
@@ -249,15 +303,23 @@ private fun DfScreen(targetId: String, title: String, onClose: () -> Unit) {
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn("ยิงเส้นทิศจากจุดนี้", Ico.target, 0, Modifier.weight(1.4f), enabled = me != null && bearing != null && coverage >= 6) {
                     val m = me; val b = bearing
-                    if (m != null && b != null) DF.addLob(DF.Lob(m.lat, m.lon, b))
+                    if (m != null && b != null) {
+                        DF.addLob(DF.Lob(m.lat, m.lon, b))
+                        // ส่งเส้นทิศเข้า Locator → แผนที่วาดเส้น LOB + จุดตัดให้อัตโนมัติ
+                        val spread = (vmax - vmin).coerceIn(0f, 12f)
+                        Locator.addBearing(mapKey, Bearing(m.lat, m.lon, b, spread, System.currentTimeMillis()))
+                        GeoStore.target.value = mapKey
+                    }
                 }
-                Btn("ล้างเส้น", Ico.flag, 1, Modifier.weight(1f), enabled = lobs.isNotEmpty()) { DF.clear() }
+                Btn("ล้างเส้น", Ico.flag, 1, Modifier.weight(1f), enabled = lobs.isNotEmpty()) { DF.clear(); Locator.clearBearings(mapKey) }
             }
         }
 
         Box(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).background(pal.card).border(1.dp, pal.border, RoundedCornerShape(12.dp)).padding(12.dp)) {
             Text(
-                "หมายเหตุ: หาทิศด้วยมือถือเป็นการประมาณ (±20–45°) ได้ผลดีกับสัญญาณแรงและคงที่ (รีโมต/คอนโทรลเลอร์) · " +
+                "หมายเหตุ: หาทิศด้วยมือถือเป็นการประมาณ · RF (±20–45°) ได้ผลดีกับสัญญาณแรง/คงที่ (รีโมต/คอนโทรลเลอร์) · " +
+                    "เสียง (±30–60°) ได้ผลเมื่อโดรนเข้าใกล้และสภาพแวดล้อมเงียบ · " +
+                    "เมื่อยิงเส้นทิศ ระบบจะวาดเส้น LOB และจุดตัด (FIX) ให้อัตโนมัติที่แท็บแผนที่ · " +
                     "ถ้าโดรนส่ง Remote ID พร้อมพิกัดอยู่แล้ว ใช้ตำแหน่งจริงบนแผนที่แทน · รับสัญญาณอย่างเดียว ไม่ส่งคลื่น",
                 fontSize = 11.5.sp, color = pal.muted,
             )

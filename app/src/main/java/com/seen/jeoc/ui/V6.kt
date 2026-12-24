@@ -724,7 +724,8 @@ fun FindingScreen(
     val live = list.firstOrNull { it.id == id }
     val f = live ?: log[id]
     var dfTarget by remember { mutableStateOf<String?>(null) }
-    dfTarget?.let { tid -> DfDialog(tid, f?.title ?: "เป้า") { dfTarget = null } }
+    var dfOpen by remember { mutableStateOf(false) }
+    if (dfOpen) DfDialog(dfTarget, f?.title ?: "เป้า") { dfOpen = false }
     Column(Modifier.fillMaxSize()) {
         BackBar("รายละเอียดสิ่งที่ตรวจพบ", onBack)
         if (f == null) { Text("ไม่พบรายการนี้แล้ว", color = pal.dim, modifier = Modifier.padding(16.dp)); return@Column }
@@ -868,8 +869,10 @@ fun FindingScreen(
             val known = f.sigIds.isNotEmpty() && f.sigIds.all { it in reg }
             when (f.type) {
                 FType.DRONE, FType.TRACKER -> {
-                    Btn("หาทิศ", Ico.target, 0, Modifier.weight(1.3f), enabled = f.sigIds.any { Hub.signals.value[it] != null }) {
-                        dfTarget = f.sigIds.maxByOrNull { Hub.signals.value[it]?.level ?: -200f } ?: f.sigIds.firstOrNull()
+                    Btn("หาทิศ", Ico.target, 0, Modifier.weight(1.3f)) {
+                        // มีสัญญาณ RF → เริ่มโหมดวิทยุ; ไม่มี (เช่น เจอด้วยเสียง) → เปิดหน้าหาทิศโหมดเสียง
+                        dfTarget = f.sigIds.filter { Hub.signals.value[it] != null }.maxByOrNull { Hub.signals.value[it]?.level ?: -200f }
+                        dfOpen = true
                     }
                     Btn(if (known) "ยกเลิกฝ่ายเรา" else "ฝ่ายเรา", Ico.flag, 1, Modifier.weight(1f), enabled = f.sigIds.isNotEmpty()) {
                         f.sigIds.forEach { s -> if ((s in reg) == known) GeoStore.toggleRegistry(s) }

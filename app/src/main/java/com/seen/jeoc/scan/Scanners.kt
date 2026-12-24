@@ -373,6 +373,8 @@ class GnssScanner(private val ctx: Context) : Scanner {
                     cn0 = s.getCn0DbHz(i),
                     used = s.usedInFix(i),
                     freqMHz = if (s.hasCarrierFrequencyHz(i)) s.getCarrierFrequencyHz(i) / 1e6 else null,
+                    az = s.getAzimuthDegrees(i),
+                    el = s.getElevationDegrees(i),
                 )
             }
             Hub.setStatus(name, "ดาวเทียม ${s.satelliteCount} ดวง (ใช้ ${(0 until s.satelliteCount).count { s.usedInFix(it) }})")

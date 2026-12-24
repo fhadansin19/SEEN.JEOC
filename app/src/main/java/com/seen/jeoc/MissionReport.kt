@@ -467,6 +467,29 @@ object MissionReport {
         }
     }
 
+    private fun consColor(con: String) = when {
+        con.startsWith("GPS") -> SKY; con.startsWith("GLO") -> RED; con.startsWith("Gal") -> Color.rgb(70, 190, 130)
+        con.startsWith("Bei") -> GOLD; con.startsWith("QZ") -> Color.rgb(57, 200, 210); else -> GREY
+    }
+
+    /** ผังดาวเทียม GNSS แบบโพลาร์ (กลาง=เหนือศีรษะ, ขอบ=ขอบฟ้า, ทิศจากเหนือ) */
+    private fun satSkyPlot(c: Canvas, cx: Float, cy: Float, R: Float, sats: List<Sat>) {
+        c.drawCircle(cx, cy, R, fill(Color.rgb(248, 250, 253)))
+        listOf(1f, 0.66f, 0.33f).forEach { k -> c.drawCircle(cx, cy, R * k, stroke(LINE, 1f)) }
+        c.drawLine(cx - R, cy, cx + R, cy, stroke(HAIR, 0.8f)); c.drawLine(cx, cy - R, cx, cy + R, stroke(HAIR, 0.8f))
+        val lp = paint(8.5f, color = GREY)
+        c.drawText("N", cx - 3, cy - R - 3, lp); c.drawText("S", cx - 3, cy + R + 10, lp)
+        c.drawText("E", cx + R + 3, cy + 3, lp); c.drawText("W", cx - R - 11, cy + 3, lp)
+        sats.forEach { s ->
+            val r = R * ((90f - s.el.coerceIn(0f, 90f)) / 90f)
+            val a = Math.toRadians(s.az.toDouble())
+            val x = (cx + r * Math.sin(a)).toFloat(); val y = (cy - r * Math.cos(a)).toFloat()
+            val rad = 2.5f + (s.cn0.coerceIn(10f, 45f) - 10f) / 35f * 3.5f
+            val col = consColor(s.constellation)
+            if (s.used) { c.drawCircle(x, y, rad + 2.5f, stroke(col, 1.6f)); c.drawCircle(x, y, rad, fill(col)) } else c.drawCircle(x, y, rad, fill(col))
+        }
+    }
+
     private fun fillA(c: Int, a: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c; alpha = a; style = Paint.Style.FILL }
     private fun lvlInt(l: Level) = when (l) { Level.ALERT -> RED; Level.WATCH -> Color.rgb(224, 122, 80); Level.SUSPECT -> NAVY; Level.INFO -> SKY }
     private fun rgInt(g: RGroup) = when (g) {
@@ -555,6 +578,21 @@ object MissionReport {
             c.draw(lay1(r.evid, paint(8.4f, color = GREY), xs[5] - xs[4] - 8), xs[4] + 5, y + 1)
             chip(c, r.level, xs[5] + 5, y + 1, 7.5f)
             y += 16; c.drawLine(M, y, W - M, y, stroke(HAIR, 0.6f))
+        }
+        // ผังดาวเทียม GNSS (เมื่อสแกนเจอดาวเทียมที่มีตำแหน่ง)
+        val sats = Hub.sats.value.filter { it.el > 0f || it.az != 0f }
+        if (sats.isNotEmpty() && y + 180 < H - 30) {
+            y += 12
+            c.drawText("ผังดาวเทียม GNSS (ขณะสแกน) · ใช้คำนวณ ${sats.count { it.used }} จาก ${sats.size} ดวง", M, y + 11, paint(11f, true)); y += 18
+            val R = 70f; val cx = M + R + 6; val cy = y + R
+            satSkyPlot(c, cx, cy, R, sats)
+            var ly = y + 8
+            listOf("GPS" to SKY, "GLONASS" to RED, "Galileo" to Color.rgb(70, 190, 130), "BeiDou" to GOLD).forEach { (nm, col) ->
+                c.drawCircle(cx + R + 30, ly - 3f, 4f, fill(col)); c.drawText(nm, cx + R + 40, ly, paint(9f, color = INK)); ly += 15
+            }
+            c.drawText("● วงใน = ใช้ในการ fix", cx + R + 30, ly + 2, paint(8.5f, color = GREY))
+            c.drawText("กลาง=เหนือศีรษะ · ขอบ=ขอบฟ้า", cx + R + 30, ly + 16, paint(8.5f, color = GREY))
+            y += R * 2 + 12
         }
         doc.finishPage(p); return no + 1
     }

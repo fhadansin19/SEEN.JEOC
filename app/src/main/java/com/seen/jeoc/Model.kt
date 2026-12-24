@@ -71,6 +71,8 @@ data class Sat(
     val cn0: Float,
     val used: Boolean,
     val freqMHz: Double?,
+    val az: Float = 0f,   // ทิศจากเหนือ (องศา) — สำหรับผังดาวเทียม
+    val el: Float = 0f,   // มุมเงย (องศา)
 )
 
 /** ระดับความรุนแรงของเหตุการณ์ */
