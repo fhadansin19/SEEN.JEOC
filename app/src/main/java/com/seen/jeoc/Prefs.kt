@@ -62,6 +62,8 @@ object Prefs {
     /** 0 = ตามธีม, 1 = มาตรฐาน, 2 = กลางคืน, 3 = ยุทธวิธี (โทนอำพัน) */
     var mapStyle: Int get() = int("mapStyle", 3); set(v) = put("mapStyle", v)
     var mapSweep: Boolean get() = bool("mapSweep", true); set(v) = put("mapSweep", v)
+    /** เฝ้าฟังย่าน ADS-B/รีโมตผ่าน SDR (หมุนจูนเนอร์เอง — ค่าเริ่มต้นปิด) */
+    var rfWatch: Boolean get() = bool("rfWatch", false); set(v) = put("rfWatch", v)
     /** อากาศยาน: 0 = ออนไลน์, 1 = เครื่องรับในหน่วย, 2 = ปิด */
     var airSource: Int get() = int("airSource", 0); set(v) = put("airSource", v)
     var airLocalUrl: String get() = str("airLocalUrl", "http://192.168.1.50:8080/data/aircraft.json"); set(v) = put("airLocalUrl", v.trim())

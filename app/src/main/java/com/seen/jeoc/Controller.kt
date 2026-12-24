@@ -52,6 +52,7 @@ object Controller {
             try { it.start(s); scanners += it } catch (e: Throwable) { Hub.setStatus(it.name, "ผิดพลาด: ${e.message}") }
         }
         Air.start(s, a)
+        RfBandWatch.start(s)
         s.launch {
             while (isActive) {
                 Hub.tick()

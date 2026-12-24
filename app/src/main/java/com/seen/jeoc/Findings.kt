@@ -426,6 +426,19 @@ object Findings {
             )
         }
 
+        // ---------- กิจกรรม RF จาก SDR (ADS-B 1090 / รีโมต 433·915) — ตรวจกิจกรรม ไม่ถอดรหัส ----------
+        RfBandWatch.hits.value.forEach { h ->
+            val lvl = if (h.margin >= 20f) Level.WATCH else Level.SUSPECT
+            out += Finding(
+                h.key, h.type, lvl, h.label,
+                "%.0f MHz · แรง %.0f dBm · เหนือพื้น %.0f dB".format(h.hz / 1e6, h.db, h.margin),
+                listOf(FSource(SrcKind.SDR, "SDR ${"%.3f".format(h.hz / 1e6)} MHz", "กิจกรรม (ยังไม่ถอดรหัส)", h.t)),
+                first(h.key, h.t), h.t, 1,
+                dbm = h.db, confidence = "ต่ำ", why = h.why, unconfirmed = true,
+                lat = me?.lat, lon = me?.lon, posKind = me?.let { "ทิศทางจาก SDR ยังไม่ได้ (ตำแหน่งเรา)" },
+            )
+        }
+
         // ---------- ตัดรายการที่ผู้ใช้แจ้งผิด · ค้างรายการที่เพิ่งหายไว้ช่วงสั้น ----------
         val live = out.filter { it.id !in gone }
         val liveIds = live.map { it.id }.toSet()

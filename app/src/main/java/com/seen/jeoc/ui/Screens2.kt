@@ -784,6 +784,19 @@ fun SdrTab() {
             }
         }
 
+        // V8.4: เฝ้าฟังกิจกรรม ADS-B 1090 / รีโมต 433·915 (SDR หมุนย่านเอง)
+        if (connected) {
+            var rfw by remember { mutableStateOf(com.seen.jeoc.Prefs.rfWatch) }
+            val rfHits by com.seen.jeoc.RfBandWatch.hits.collectAsState()
+            Section("เฝ้าฟังกิจกรรม ADS-B / รีโมต (SDR)", "หมุนย่าน 1090 · 433 · 915 ตรวจ “กิจกรรม” ไม่ถอดรหัส · ขึ้นเป็นสิ่งที่พบ")
+            ToggleRow("เปิดเฝ้าฟังย่าน (SDR จะหมุนจูนเนอร์เอง)", rfw, if (rfw) "กำลังหมุนย่าน — หยุดใช้ SDR มือเพื่อให้ได้ผล" else "ปิดอยู่ (ใช้ SDR มือได้ตามปกติ)", last = true) {
+                rfw = it; com.seen.jeoc.Prefs.rfWatch = it
+            }
+            if (rfw && rfHits.isNotEmpty()) rfHits.forEach { h ->
+                Body("• ${h.label} — %.0f MHz · แรง %.0f dBm (เหนือพื้น %.0f dB)".format(h.hz / 1e6, h.db, h.margin), color = pal.warn, size = 11)
+            }
+        }
+
         // V7.5: เฝ้าฟังวิทยุ (Scanner) — ว.ดำ/ว.แดง/การบิน/สมัครเล่น
         if (connected && sweep == null) {
             Section("เฝ้าฟังวิทยุ ว.ดำ/ว.แดง", "เลือกย่าน → สแกนช่อง หยุดเองเมื่อมีคนพูด · รับอย่างเดียว")
