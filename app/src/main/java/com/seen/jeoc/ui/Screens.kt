@@ -301,6 +301,7 @@ fun SpectrumTab() {
         ChannelArcs(arcs(Band.WIFI24), Hub.W24_FROM, Hub.W24_TO, listOf(2412 to "1", 2437 to "6", 2462 to "11", 2484 to "14"))
         Spacer(Modifier.height(6.dp))
         Waterfall(wf24, -100f, -30f, 120.dp)
+        RfBandVerdict("Wi-Fi/BLE + รีโมต/telemetry โดรน (2.4G)", arcs(Band.WIFI24), wf24)
 
         Section("Wi-Fi 5 GHz", "รวมย่าน 5.8 GHz ที่โดรนบางรุ่นใช้")
         ChannelArcs(
@@ -309,11 +310,23 @@ fun SpectrumTab() {
         )
         Spacer(Modifier.height(6.dp))
         Waterfall(wf5, -100f, -30f, 120.dp)
+        RfBandVerdict("Wi-Fi + วิดีโอลิงก์ FPV โดรน (5.8G)", arcs(Band.WIFI5), wf5)
 
         Section("สเปกตรัมเสียง (FFT 20 Hz - 24 kHz)", "เส้นเหลือง = ความถี่เด่น • เสียงใบพัดโดรนมักเป็นฮาร์มอนิกเรียงเป็นชุด")
         AudioSpectrum(spec, { AudioScanner.binFreq(it) }, peak)
         Spacer(Modifier.height(6.dp))
         Waterfall(awf, -100f, -20f, 160.dp)
+        run {
+            val ac = com.seen.jeoc.scan.Acoustic.result.value
+            val drone = ac.harmonics >= 3 || ac.conf >= 55
+            val head = when {
+                drone -> "เข้าข่ายเสียงใบพัดโดรน — ฮาร์มอนิกเรียงเป็นชุด"
+                peak > 0f -> "ความถี่เด่น ${peak.toInt()} Hz (ยังไม่เข้ารูปใบพัดโดรน)"
+                else -> "ยังไม่ได้ยินเสียงเด่น"
+            }
+            val col = if (drone) pal.danger else if (peak > 0f) pal.accent else pal.dim
+            VerdictCard(head, "f0 ${ac.f0.toInt()} Hz · ฮาร์มอนิก ${ac.harmonics} · มั่นใจ ${ac.conf}%", col)
+        }
     }
 }
 

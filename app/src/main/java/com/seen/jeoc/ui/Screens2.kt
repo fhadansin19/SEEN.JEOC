@@ -621,6 +621,7 @@ fun SdrSpectrumTab() {
             LinearSpectrum(spec, center - Sdr.RATE / 2, center + Sdr.RATE / 2, loDb, hiDb, peak?.first)
             Spacer(Modifier.height(6.dp))
             Waterfall(wf, fDb - 4f, fDb + 26f, 180.dp)
+            SdrBandVerdict(center, spec, peak?.first, peak?.second)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Section("เฝ้าย่านโดรนอัตโนมัติ", "กวาด 433/868/915 MHz วนหาลิงก์ควบคุม")
@@ -763,6 +764,7 @@ fun SdrTab() {
             LinearSpectrum(spec, center - Sdr.RATE / 2, center + Sdr.RATE / 2, loDb, hiDb, peak?.first)
             Spacer(Modifier.height(6.dp))
             Waterfall(wf, fDb - 4f, fDb + 26f, 180.dp)
+            SdrBandVerdict(center, spec, peak?.first, peak?.second)
         }
 
         // V7.5: ตรวจจับคลื่นอัตโนมัติ — มีพีคโผล่เหนือพื้นสัญญาณกี่ dB + เดาชนิด
