@@ -656,6 +656,8 @@ fun SdrTab() {
     val scanHz by SdrScanner.curHz.collectAsState()
     val scanHits by SdrScanner.hits.collectAsState()
     val scanMarks by SdrScanner.bookmarks.collectAsState()
+    val listening by SdrScanner.listening.collectAsState()
+    var chText by remember { mutableStateOf("") }
     var host by rememberSaveable { mutableStateOf(Prefs.sdrHost) }
     var port by rememberSaveable { mutableStateOf(Prefs.sdrPort.toString()) }
     var mhz by rememberSaveable { mutableStateOf("433.92") }
@@ -744,6 +746,7 @@ fun SdrTab() {
             OutlinedButton(onClick = { step(1_000_000L) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("+1") }
         }
         Body("− + ปุ่มนอกสุด = ±1/±0.1 MHz · ปุ่มกลาง = ±12.5 kHz (ทีละช่อง)", color = pal.muted, size = 11)
+        Body("เสาตัว V: ขาละ ~${SdrScanner.vLegCm(center)} ซม. (¼λ ที่ %.3f MHz) · รวม 2 ขา ~${SdrScanner.vLegCm(center) * 2} ซม. กางมุม ~90–120°".format(center / 1e6), color = pal.muted, size = 11)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Body("เกน:", color = pal.dim, size = 12)
             listOf(-1, 10, 20, 30, 40, 49).forEach { g -> Chip(if (g < 0) "อัตโนมัติ" else "$g dB", gain == g) { Sdr.setGain(g) } }
@@ -788,18 +791,40 @@ fun SdrTab() {
                     }
                 }
             }
+            val g0 = scanGroup ?: SdrScanner.GROUPS.first()
             scanGroup?.let { g -> Body("${g.channels} ช่อง · ${g.note} · ขั้น ${g.stepHz / 1000.0} kHz", color = pal.dim, size = 11) }
-            if (scanning) {
-                Card(if (scanHeld) pal.accent.copy(alpha = 0.14f) else null) {
-                    Body(if (scanHeld) "● พบสัญญาณ — กำลังฟัง" else "⟳ กำลังสแกน…", bold = true, color = if (scanHeld) pal.accent else pal.dim, size = 13)
-                    Body("%.4f MHz · %s · %.0f dB".format(scanHz / 1e6, SdrId.identify(scanHz), cDb), color = pal.text, size = 12)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { if (scanning) SdrScanner.stop() else SdrScanner.start(g0) }) { Text(if (scanning) "■ หยุดสแกน" else "สแกนหาช่อง ▶") }
+                OutlinedButton(onClick = { SdrScanner.stepChannel(-1) }, enabled = connected, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("◀ ช่อง") }
+                OutlinedButton(onClick = { SdrScanner.stepChannel(1) }, enabled = connected, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("ช่อง ▶") }
+            }
+            if (SdrScanner.hasChannels(g0)) {
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(chText, { chText = it.filter { c -> c.isDigit() }.take(2) }, Modifier.weight(1f),
+                        label = { Text("ช่อง ว.ดำ (1–${g0.channels})") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    Spacer(Modifier.width(6.dp))
+                    Button(onClick = { chText.toIntOrNull()?.let { SdrScanner.goChannel(g0, it) } }, enabled = connected && chText.isNotBlank()) { Text("ไป") }
+                }
+            }
+            if (scanning || listening) {
+                Card(if (scanHeld || listening) pal.accent.copy(alpha = 0.14f) else null) {
+                    Body(if (scanHeld) "● พบสัญญาณ — กำลังฟัง" else if (listening) "● กำลังฟังช่องนี้" else "⟳ กำลังสแกน…", bold = true, color = if (scanHeld || listening) pal.accent else pal.dim, size = 13)
+                    val chLbl = if (SdrScanner.hasChannels(scanGroup)) scanGroup?.let { SdrScanner.channelOf(it, scanHz) }?.let { "ช่อง $it · " } ?: "" else ""
+                    Body("$chLbl%.4f MHz · %s · %.0f dB".format(scanHz / 1e6, SdrId.identify(scanHz), cDb), color = pal.text, size = 12)
+                    Body("เสาตัว V ขาละ ~${SdrScanner.vLegCm(scanHz)} ซม. (¼λ)", color = pal.muted, size = 11)
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { SdrScanner.holdToggle() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(if (scanHeld) "เล่นต่อ ▶" else "ค้างช่องนี้") }
-                        OutlinedButton(onClick = { SdrScanner.skip() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("ข้าม ▸") }
+                        if (scanning) {
+                            OutlinedButton(onClick = { SdrScanner.holdToggle() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(if (scanHeld) "เล่นต่อ ▶" else "ค้างช่องนี้") }
+                            OutlinedButton(onClick = { SdrScanner.skip() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("ข้าม ▸") }
+                        } else {
+                            OutlinedButton(onClick = { SdrScanner.start(g0) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("สแกนต่อ ▶") }
+                            OutlinedButton(onClick = { SdrScanner.stepChannel(1) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("ช่องถัดไป ▸") }
+                        }
                         OutlinedButton(onClick = { SdrScanner.bookmark() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("★ บันทึก") }
                     }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (scanning) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Body("เกณฑ์จับ:", color = pal.dim, size = 11)
                     val th = SdrScanner.thresholdDb.collectAsState().value
                     Chip("ไว (−60)", th <= -58f) { SdrScanner.thresholdDb.value = -60f }
@@ -810,7 +835,8 @@ fun SdrTab() {
             if (scanHits.isNotEmpty()) {
                 Body("ช่องที่ได้ยินล่าสุด", color = pal.dim, size = 12, bold = true)
                 scanHits.take(6).forEach { h ->
-                    Body("• %.4f MHz · %s · %.0f dB".format(h.hz / 1e6, h.name, h.db), color = pal.text, size = 12)
+                    val cl = if (h.hz in 245_000_000L..245_987_500L) SdrScanner.channelOf(SdrScanner.GROUPS.first(), h.hz)?.let { "ช่อง $it · " } ?: "" else ""
+                    Body("• $cl%.4f MHz · %s · %.0f dB".format(h.hz / 1e6, h.name, h.db), color = pal.text, size = 12)
                 }
             }
             if (scanMarks.isNotEmpty()) {

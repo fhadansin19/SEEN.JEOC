@@ -59,6 +59,7 @@ object SdrScanner {
 
     val scanning = MutableStateFlow(false)
     val held = MutableStateFlow(false)          // หยุดค้างที่ช่องมีเสียง
+    val listening = MutableStateFlow(false)     // V8.0.2: ค้างฟังช่องเดียว (ไม่สแกน)
     val group = MutableStateFlow<Group?>(null)
     val curHz = MutableStateFlow(0L)
     val curDb = MutableStateFlow(-120f)
@@ -84,8 +85,40 @@ object SdrScanner {
     fun stop() {
         scanning.value = false
         held.value = false
+        listening.value = false
         th?.interrupt(); th = null
     }
+
+    // ---- V8.0.2: เลขช่อง (ว.ดำ CB245 มีผังช่องจริง) + ปุ่มช่อง + หมายเหตุเสา ----
+    fun hasChannels(g: Group?): Boolean = g != null && g.name.contains("245")
+
+    fun channelOf(g: Group, hz: Long): Int? {
+        if (hz < g.startHz || hz > g.stopHz) return null
+        return ((hz - g.startHz) / g.stepHz).toInt() + 1
+    }
+
+    fun freqForChannel(g: Group, ch: Int): Long = g.startHz + (ch.coerceIn(1, g.channels) - 1) * g.stepHz
+
+    /** ไปฟังช่องเดียว (หยุดสแกน) — ใช้กับการคีย์เลขช่องหรือปุ่มช่องก่อน/ถัดไป */
+    fun goChannel(g: Group, ch: Int) {
+        if (!Sdr.connected.value) { Sdr.state.value = "ต้องเชื่อมต่อ RTL-SDR ก่อน"; return }
+        stop()
+        group.value = g
+        SdrAudio.setMode(g.mode); SdrAudio.squelch.value = true
+        val hz = freqForChannel(g, ch)
+        Sdr.setFreq(hz)
+        curHz.value = hz; curDb.value = Sdr.centerDb.value
+        listening.value = true
+    }
+
+    fun stepChannel(delta: Int) {
+        val g = group.value ?: GROUPS.first()
+        val cur = channelOf(g, curHz.value) ?: 1
+        goChannel(g, cur + delta)
+    }
+
+    /** ความยาวเสาตัว V ต่อขา (¼λ, เผื่อ velocity 0.95) หน่วยเซนติเมตร */
+    fun vLegCm(hz: Long): Int = if (hz > 0) (7.125e9 / hz).toInt() else 0
 
     fun holdToggle() { if (scanning.value) held.value = !held.value }
     fun skip() { skipReq = true; held.value = false }
