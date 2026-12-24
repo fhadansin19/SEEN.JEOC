@@ -248,32 +248,36 @@ class SceneOverlay : Overlay() {
             }
         }
 
-        // 1.5) กริดยุทธวิธี MGRS (ประมาณ 1 กม. อิงศูนย์กลางจอ) + กากบาท + พิกัด MGRS ศูนย์กลาง
+        // 1.5) กริดยุทธวิธี MGRS (1 กม.) + กากบาท + พิกัด MGRS — ยึด "ตำแหน่งเราจริง" (สด)
         if (s.mgrs) {
             val bb = mv.boundingBox
-            val cLat = mv.mapCenter.latitude; val cLon = mv.mapCenter.longitude
+            val mLoc = s.me
+            // ยึดกริด/กากบาทที่ตำแหน่งเครื่อง ถ้ายังไม่มี fix ใช้กลางจอชั่วคราว
+            val aLat = mLoc?.lat ?: mv.mapCenter.latitude
+            val aLon = mLoc?.lon ?: mv.mapCenter.longitude
             val stepLat = GeoStore.metersToDegLat(1000.0)
-            val stepLon = GeoStore.metersToDegLon(1000.0, cLat)
+            val stepLon = GeoStore.metersToDegLon(1000.0, aLat)
             p.pathEffect = null; p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f; p.color = 0x4400E676
-            val topY = pt(mv, bb.latNorth, cLon).y.toFloat(); val botY = pt(mv, bb.latSouth, cLon).y.toFloat()
-            val leftX = pt(mv, cLat, bb.lonWest).x.toFloat(); val rightX = pt(mv, cLat, bb.lonEast).x.toFloat()
+            val topY = pt(mv, bb.latNorth, aLon).y.toFloat(); val botY = pt(mv, bb.latSouth, aLon).y.toFloat()
+            val leftX = pt(mv, aLat, bb.lonWest).x.toFloat(); val rightX = pt(mv, aLat, bb.lonEast).x.toFloat()
             for (k in -40..40) {
-                val lon = cLon + k * stepLon
+                val lon = aLon + k * stepLon
                 if (lon < bb.lonWest || lon > bb.lonEast) continue
-                val x = pt(mv, cLat, lon).x.toFloat()
+                val x = pt(mv, aLat, lon).x.toFloat()
                 c.drawLine(x, topY, x, botY, p)
             }
             for (k in -40..40) {
-                val lat = cLat + k * stepLat
+                val lat = aLat + k * stepLat
                 if (lat < bb.latSouth || lat > bb.latNorth) continue
-                val y = pt(mv, lat, cLon).y.toFloat()
+                val y = pt(mv, lat, aLon).y.toFloat()
                 c.drawLine(leftX, y, rightX, y, p)
             }
-            val cc = pt(mv, cLat, cLon)
+            val cc = pt(mv, aLat, aLon)
             p.color = 0xFF00E676.toInt(); p.strokeWidth = 2f
             c.drawLine(cc.x - 22f, cc.y.toFloat(), cc.x + 22f, cc.y.toFloat(), p)
             c.drawLine(cc.x.toFloat(), cc.y - 22f, cc.x.toFloat(), cc.y + 22f, p)
-            Mgrs.of(cLat, cLon, 4)?.let { label(c, it, cc.x + 26f, cc.y - 12f, 0xFF00E676.toInt(), 26f) }
+            val tag = Mgrs.of(aLat, aLon, 5)?.let { if (mLoc == null) "$it (จอ)" else it }
+            tag?.let { label(c, it, cc.x + 26f, cc.y - 12f, 0xFF00E676.toInt(), 26f) }
         }
 
         val me = s.me
@@ -659,6 +663,23 @@ fun MapTab() {
             DisposableEffect(Unit) {
                 mapRef[0]?.onResume()
                 onDispose { mapRef[0]?.onPause(); mapRef[0]?.onDetach(); mapRef[0] = null }
+            }
+
+            // ป้าย MGRS "สด" ของตำแหน่งเราจริง — อัปเดตทุกครั้งที่ GPS ขยับ (ไม่อิงการเลื่อนแผนที่)
+            if ("mgrs" in layers) {
+                val liveMgrs = me?.let { Mgrs.of(it.lat, it.lon, 5) }
+                Column(
+                    Modifier.align(Alignment.TopStart).padding(8.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(Color(0xE60B1F14))
+                        .border(1.dp, Color(0xFF00E676), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("● ", color = if (me != null) Color(0xFF00E676) else pal.warn, fontSize = 11.sp)
+                        Text(liveMgrs ?: "MGRS: รอ GPS", color = Color(0xFF00E676), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    me?.let { Text("%.5f, %.5f · ±%.0f ม.".format(it.lat, it.lon, it.acc), color = pal.dim, fontSize = 10.sp) }
+                }
             }
 
             // ปุ่มควบคุมแผนที่ (มุมขวาบน 4 ปุ่ม)
