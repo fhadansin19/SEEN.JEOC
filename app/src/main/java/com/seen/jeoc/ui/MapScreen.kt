@@ -125,7 +125,12 @@ data class Scene(
     val zones: List<Zone> = emptyList(),
     val bearings: List<Bearing> = emptyList(),
     val fixTrack: List<Fix> = emptyList(),
+    val mgrs: Boolean = false,
+    val threats: List<ThreatMark> = emptyList(),
 )
+
+/** สัญลักษณ์เป้าหมายเชิงยุทธวิธี (สิ่งที่พบที่มีพิกัด) */
+data class ThreatMark(val lat: Double, val lon: Double, val rank: Int, val glyph: String, val title: String)
 
 private fun Sig.isNoise() = band == Band.BLE && randomMac && !tracker && kind == Kind.NORMAL && vendor == null
 
@@ -167,7 +172,15 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
         zones = Locator.zones.value,
         bearings = (target ?: selected)?.let { Locator.bearings.value[it] }.orEmpty(),
         fixTrack = (target ?: selected)?.let { Locator.fixTracks.value[it] }.orEmpty(),
+        mgrs = "mgrs" in layers,
+        threats = if ("mgrs" in layers) Findings.list.value.filter { it.level != Level.INFO && it.lat != null && it.lon != null }
+            .map { ThreatMark(it.lat!!, it.lon!!, it.level.rank, threatGlyph(it.type), it.title) } else emptyList(),
     )
+}
+
+private fun threatGlyph(t: FType) = when (t) {
+    FType.DRONE -> "D"; FType.INTERFERENCE -> "J"; FType.GNSS -> "G"
+    FType.TRACKER -> "T"; FType.EAVESDROP -> "E"; FType.AIRCRAFT -> "A"; FType.NEWSIG -> "?"
 }
 
 /* ================================================================ ชั้นวาดบนแผนที่ */
@@ -231,6 +244,34 @@ class SceneOverlay : Overlay() {
             }
         }
 
+        // 1.5) กริดยุทธวิธี MGRS (ประมาณ 1 กม. อิงศูนย์กลางจอ) + กากบาท + พิกัด MGRS ศูนย์กลาง
+        if (s.mgrs) {
+            val bb = mv.boundingBox
+            val cLat = mv.mapCenter.latitude; val cLon = mv.mapCenter.longitude
+            val stepLat = GeoStore.metersToDegLat(1000.0)
+            val stepLon = GeoStore.metersToDegLon(1000.0, cLat)
+            p.pathEffect = null; p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f; p.color = 0x4400E676
+            val topY = pt(mv, bb.latNorth, cLon).y.toFloat(); val botY = pt(mv, bb.latSouth, cLon).y.toFloat()
+            val leftX = pt(mv, cLat, bb.lonWest).x.toFloat(); val rightX = pt(mv, cLat, bb.lonEast).x.toFloat()
+            for (k in -40..40) {
+                val lon = cLon + k * stepLon
+                if (lon < bb.lonWest || lon > bb.lonEast) continue
+                val x = pt(mv, cLat, lon).x.toFloat()
+                c.drawLine(x, topY, x, botY, p)
+            }
+            for (k in -40..40) {
+                val lat = cLat + k * stepLat
+                if (lat < bb.latSouth || lat > bb.latNorth) continue
+                val y = pt(mv, lat, cLon).y.toFloat()
+                c.drawLine(leftX, y, rightX, y, p)
+            }
+            val cc = pt(mv, cLat, cLon)
+            p.color = 0xFF00E676.toInt(); p.strokeWidth = 2f
+            c.drawLine(cc.x - 22f, cc.y.toFloat(), cc.x + 22f, cc.y.toFloat(), p)
+            c.drawLine(cc.x.toFloat(), cc.y - 22f, cc.x.toFloat(), cc.y + 22f, p)
+            Mgrs.of(cLat, cLon, 4)?.let { label(c, it, cc.x + 26f, cc.y - 12f, 0xFF00E676.toInt(), 26f) }
+        }
+
         val me = s.me
         val mp = me?.let { pt(mv, it.lat, it.lon) }
 
@@ -288,6 +329,23 @@ class SceneOverlay : Overlay() {
             val q = pt(mv, x.first, x.second)
             p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = 0xFFFFC400.toInt()
             c.drawLine(q.x - 12f, q.y - 12f, q.x + 12f, q.y + 12f, p); c.drawLine(q.x - 12f, q.y + 12f, q.x + 12f, q.y - 12f, p)
+        }
+
+        // 2.7) สัญลักษณ์เป้าหมายเชิงยุทธวิธี (ข้าวหลามตามระดับ + อักษรชนิด)
+        for (tm in s.threats) {
+            val q = pt(mv, tm.lat, tm.lon)
+            val col = when (tm.rank) { 3 -> 0xFFFF1744; 2 -> 0xFFFFA000; else -> 0xFFB8933F }.toInt()
+            val r = 22f
+            val path = android.graphics.Path().apply {
+                moveTo(q.x.toFloat(), q.y - r); lineTo(q.x + r, q.y.toFloat()); lineTo(q.x.toFloat(), q.y + r); lineTo(q.x - r, q.y.toFloat()); close()
+            }
+            p.pathEffect = null; p.style = Paint.Style.FILL; p.color = (col and 0x00FFFFFF) or 0x66000000
+            c.drawPath(path, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = col
+            c.drawPath(path, p)
+            txt.color = col; txt.textAlign = Paint.Align.CENTER
+            c.drawText(tm.glyph, q.x.toFloat(), q.y + 10f, txt)
+            txt.textAlign = Paint.Align.LEFT
         }
 
         // 2.7) เส้นทางการเคลื่อนที่ของเป้า (จากตำแหน่งที่ระบุได้ตามเวลา)
@@ -559,7 +617,7 @@ fun MapTab() {
             Modifier.fillMaxWidth().background(pal.bg).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf("wifi" to "Wi-Fi", "ble" to "BLE", "cell" to "เซลล์", "drone" to "โดรน", "air" to "✈ อากาศยาน", "track" to "เส้นทาง/GNSS", "rings" to "วงระยะ", "hideReg" to "ซ่อนที่ลงทะเบียน")
+            listOf("wifi" to "Wi-Fi", "ble" to "BLE", "cell" to "เซลล์", "drone" to "โดรน", "air" to "✈ อากาศยาน", "track" to "เส้นทาง/GNSS", "rings" to "วงระยะ", "mgrs" to "MGRS/ยุทธวิธี", "hideReg" to "ซ่อนที่ลงทะเบียน")
                 .forEach { (k, n) -> MapChip(n, k in layers) { layers = if (k in layers) layers - k else layers + k } }
         }
 
