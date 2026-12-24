@@ -169,7 +169,7 @@ private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
 
         // แหล่งที่มาที่ใช้หาทิศ: วิทยุ (RF) หรือ เสียง (acoustic)
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            @Composable fun seg(idx: Int, txt: String, ic: Int, on: Boolean) {
+            @Composable fun seg(idx: Int, txt: String, ic: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean) {
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
                         .background(if (on) pal.accent.copy(alpha = 0.18f) else pal.card)
