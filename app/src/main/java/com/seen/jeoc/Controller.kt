@@ -54,6 +54,7 @@ object Controller {
         Air.start(s, a)
         RfBandWatch.start(s)
         Cot.start(s, a)
+        Cot.startReceiver(s, a)
         Tts.init(a)
         AlertVoice.start(s)
         s.launch {

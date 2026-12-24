@@ -12,7 +12,10 @@ import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.MulticastSocket
+import java.net.SocketTimeoutException
 import java.text.SimpleDateFormat
+import java.util.Collections
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -30,6 +33,12 @@ object Cot {
     private var lock: WifiManager.MulticastLock? = null
     private val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
+    /** หน่วย/เป้าที่ "รับ" มาจากเครือข่าย (COP) */
+    data class Peer(val uid: String, val callsign: String, val type: String, val lat: Double, val lon: Double, val stale: Long)
+    val peers = MutableStateFlow<List<Peer>>(emptyList())
+    val rxStatus = MutableStateFlow("")
+    private val myUids = Collections.synchronizedSet(HashSet<String>())
+
     fun start(scope: CoroutineScope, ctx: Context) {
         val app = ctx.applicationContext
         scope.launch {
@@ -43,6 +52,7 @@ object Cot {
                     val port = Prefs.cotPort
                     var ok = 0
                     for (f in items) {
+                        myUids.add("SEEN-${f.id}")
                         if (sendXml(host, port, cotFor(f))) ok++
                     }
                     if (ok > 0) { sentCount.value += ok; status.value = "ส่ง $ok เป้า → $host:$port" }
@@ -104,5 +114,63 @@ object Cot {
             val ok = sendXml(Prefs.cotHost.ifBlank { "239.2.3.1" }, Prefs.cotPort, xml)
             status.value = if (ok) "ส่งทดสอบแล้ว → ${Prefs.cotHost}:${Prefs.cotPort}" else status.value
         }
+    }
+
+    // ---------- รับ CoT จากหน่วยอื่น (COP) ----------
+    private fun isMulticast(h: String) = runCatching { InetAddress.getByName(h).isMulticastAddress }.getOrDefault(false)
+
+    fun startReceiver(scope: CoroutineScope, ctx: Context) {
+        val app = ctx.applicationContext
+        scope.launch(Dispatchers.IO) {
+            var sock: MulticastSocket? = null
+            var curPort = -1
+            var joined: InetAddress? = null
+            fun closeSock() {
+                runCatching { joined?.let { sock?.leaveGroup(it) } }
+                runCatching { sock?.close() }
+                sock = null; joined = null; curPort = -1
+            }
+            while (isActive) {
+                if (!Prefs.cotEnabled) { closeSock(); delay(2000); continue }
+                acquireLock(app)
+                val host = Prefs.cotHost.ifBlank { "239.2.3.1" }
+                val port = Prefs.cotPort
+                try {
+                    if (sock == null || curPort != port) {
+                        closeSock()
+                        sock = MulticastSocket(port).apply { reuseAddress = true; soTimeout = 1500 }
+                        curPort = port
+                        if (isMulticast(host)) { joined = InetAddress.getByName(host); sock!!.joinGroup(joined) }
+                        rxStatus.value = "รับฟัง CoT ที่ :$port${if (joined != null) " (multicast $host)" else ""}"
+                    }
+                    val buf = ByteArray(16384)
+                    val pkt = DatagramPacket(buf, buf.size)
+                    try {
+                        sock!!.receive(pkt)
+                        parseCot(String(pkt.data, 0, pkt.length, Charsets.UTF_8))
+                    } catch (_: SocketTimeoutException) {}
+                } catch (e: Exception) {
+                    rxStatus.value = "รับไม่ได้: ${e.message}"; closeSock(); delay(2000)
+                }
+                val now = System.currentTimeMillis()
+                peers.value = peers.value.filter { it.stale > now }
+            }
+            closeSock()
+        }
+    }
+
+    private fun parseCot(xml: String) {
+        if (!xml.contains("<event")) return
+        val uid = Regex("uid=\"([^\"]+)\"").find(xml)?.groupValues?.get(1) ?: return
+        if (uid in myUids) return
+        val lat = Regex("lat=\"([^\"]+)\"").find(xml)?.groupValues?.get(1)?.toDoubleOrNull() ?: return
+        val lon = Regex("lon=\"([^\"]+)\"").find(xml)?.groupValues?.get(1)?.toDoubleOrNull() ?: return
+        val type = Regex("type=\"([^\"]+)\"").find(xml)?.groupValues?.get(1) ?: "a-u-G"
+        val call = Regex("callsign=\"([^\"]+)\"").find(xml)?.groupValues?.get(1) ?: uid.take(16)
+        val staleStr = Regex("stale=\"([^\"]+)\"").find(xml)?.groupValues?.get(1)
+        val now = System.currentTimeMillis()
+        val stale = staleStr?.let { runCatching { iso.parse(it)?.time }.getOrNull() } ?: (now + 120_000)
+        peers.value = peers.value.filter { it.uid != uid } + Peer(uid, call, type, lat, lon, maxOf(stale, now + 15_000))
+        rxStatus.value = "รับหน่วย/เป้า ${peers.value.size} รายการ"
     }
 }

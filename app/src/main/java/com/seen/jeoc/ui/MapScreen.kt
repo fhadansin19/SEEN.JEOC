@@ -131,6 +131,7 @@ data class Scene(
     val fixTrack: List<Fix> = emptyList(),
     val mgrs: Boolean = false,
     val threats: List<ThreatMark> = emptyList(),
+    val peers: List<com.seen.jeoc.Cot.Peer> = emptyList(),
 )
 
 /** สัญลักษณ์เป้าหมายเชิงยุทธวิธี (สิ่งที่พบที่มีพิกัด) */
@@ -179,6 +180,7 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
         mgrs = "mgrs" in layers,
         threats = if ("mgrs" in layers) Findings.list.value.filter { it.level != Level.INFO && it.lat != null && it.lon != null }
             .map { ThreatMark(it.lat!!, it.lon!!, it.level.rank, threatGlyph(it.type), it.title) } else emptyList(),
+        peers = if ("cop" in layers) com.seen.jeoc.Cot.peers.value else emptyList(),
     )
 }
 
@@ -354,6 +356,18 @@ class SceneOverlay : Overlay() {
             txt.color = col; txt.textAlign = Paint.Align.CENTER
             c.drawText(tm.glyph, q.x.toFloat(), q.y + 10f, txt)
             txt.textAlign = Paint.Align.LEFT
+        }
+
+        // 2.8) หน่วย/เป้าที่รับจากเครือข่าย (CoT/COP) — สี่เหลี่ยมฟ้า (ฝ่ายเรา) / แดง (hostile)
+        for (pr in s.peers) {
+            val q = pt(mv, pr.lat, pr.lon)
+            val hostile = pr.type.startsWith("a-h")
+            val pc = if (hostile) 0xFFFF5252.toInt() else 0xFF40C4FF.toInt()
+            p.pathEffect = null; p.style = Paint.Style.FILL; p.color = (pc and 0x00FFFFFF) or 0x55000000
+            c.drawRect(q.x - 16f, q.y - 16f, q.x + 16f, q.y + 16f, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = pc
+            c.drawRect(q.x - 16f, q.y - 16f, q.x + 16f, q.y + 16f, p)
+            label(c, pr.callsign, q.x + 20f, q.y - 6f, pc, 22f)
         }
 
         // 2.7) เส้นทางการเคลื่อนที่ของเป้า (จากตำแหน่งที่ระบุได้ตามเวลา)
@@ -625,7 +639,7 @@ fun MapTab() {
             Modifier.fillMaxWidth().background(pal.bg).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf("wifi" to "Wi-Fi", "ble" to "BLE", "cell" to "เซลล์", "drone" to "โดรน", "air" to "✈ อากาศยาน", "track" to "เส้นทาง/GNSS", "rings" to "วงระยะ", "mgrs" to "MGRS/ยุทธวิธี", "hideReg" to "ซ่อนที่ลงทะเบียน")
+            listOf("wifi" to "Wi-Fi", "ble" to "BLE", "cell" to "เซลล์", "drone" to "โดรน", "air" to "✈ อากาศยาน", "track" to "เส้นทาง/GNSS", "rings" to "วงระยะ", "mgrs" to "MGRS/ยุทธวิธี", "cop" to "หน่วยอื่น (CoT)", "hideReg" to "ซ่อนที่ลงทะเบียน")
                 .forEach { (k, n) -> MapChip(n, k in layers) { layers = if (k in layers) layers - k else layers + k } }
         }
 

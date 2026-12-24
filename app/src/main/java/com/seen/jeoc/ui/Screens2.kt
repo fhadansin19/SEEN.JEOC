@@ -1024,7 +1024,10 @@ fun SettingsTab() {
             Body("ส่งสะสม $cotSent เป้า", size = 11, color = pal.dim)
         }
         if (cotStatus.isNotBlank()) Body(cotStatus, size = 11, color = pal.muted)
-        Body("ค่าเริ่มต้น 239.2.3.1:6969 (SA ของ ATAK) · ตั้ง IP เซิร์ฟเวอร์ TAK ได้ · ส่งเฉพาะเป้าที่มีพิกัด ไม่ส่ง MAC/ชื่อดิบ", size = 11, color = pal.dim)
+        val cotRx by Cot.rxStatus.collectAsState()
+        val cotPeers by Cot.peers.collectAsState()
+        if (cot) Body("รับ (COP): ${cotRx.ifBlank { "กำลังเริ่ม…" }} · หน่วย/เป้าที่เห็น ${cotPeers.size} — เปิดเลเยอร์ “หน่วยอื่น (CoT)” บนแผนที่", size = 11, color = pal.accent)
+        Body("ค่าเริ่มต้น 239.2.3.1:6969 (SA ของ ATAK) · ตั้ง IP เซิร์ฟเวอร์ TAK ได้ · รับ-ส่งสองทาง · ส่งเฉพาะเป้าที่มีพิกัด ไม่ส่ง MAC/ชื่อดิบ", size = 11, color = pal.dim)
 
         Section("อากาศยาน (ADS-B)", "แสดงเครื่องบินบนแท็บแผนที่")
         var airSrc by remember { mutableStateOf(Prefs.airSource) }
