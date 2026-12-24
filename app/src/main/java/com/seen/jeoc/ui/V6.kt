@@ -301,6 +301,9 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
         }
     }
 
+    var unlocked by rememberSaveable { mutableStateOf(com.seen.jeoc.Prefs.pinLock.isEmpty()) }
+    if (!unlocked) { PinGate { unlocked = true }; return }
+
     Surface(Modifier.fillMaxSize(), color = pal.bg) {
         Column(Modifier.fillMaxSize()) {
             Stripe()
@@ -339,6 +342,29 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                 findingId = null; targetId = null
                 if (i == tab && i == 5) { more = ""; talk = "" }
                 tab = i
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinGate(onOk: () -> Unit) {
+    val pal = LocalPal.current
+    var pin by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize(), color = pal.bg) {
+        Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Ic(Ico.lock, pal.accent, 44.dp)
+            Text("ใส่ PIN เพื่อเข้าใช้งาน", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.text, modifier = Modifier.padding(top = 14.dp))
+            Text("SEEN.JEOC ถูกล็อกด้วย PIN", fontSize = 12.sp, color = pal.dim, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+            OutlinedTextField(
+                pin, { pin = it.filter { c -> c.isDigit() }.take(6); err = false },
+                Modifier.fillMaxWidth(0.6f), singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 24.sp, letterSpacing = 8.sp, color = pal.text, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+            )
+            if (err) Text("PIN ไม่ถูกต้อง", fontSize = 12.sp, color = pal.danger, modifier = Modifier.padding(top = 8.dp))
+            Btn("ปลดล็อก", Ico.check, 0, Modifier.fillMaxWidth(0.6f).padding(top = 16.dp), enabled = pin.length in 4..6) {
+                if (com.seen.jeoc.PinUtil.check(pin)) onOk() else { err = true; pin = "" }
             }
         }
     }
@@ -1510,6 +1536,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("privacy", "ข้อมูลและความเป็นส่วนตัว", "ลบอัตโนมัติ · พื้นที่ใช้งาน · ส่งออก"),
         Triple("guard", "โหมดตั้งรับ และบันทึกเหตุการณ์", "ฐานสภาพแวดล้อม · เตือนเสียง/สั่น"),
         Triple("replay", "บันทึกปฏิบัติการ & เล่นย้อน", "ไทม์ไลน์สิ่งที่พบ · กันหาย · ตรวจการแก้ไข (hash)"),
+        Triple("selfcheck", "ตรวจความพร้อมระบบ", "สิทธิ์ · เซนเซอร์ · GPS · SDR ก่อนออกปฏิบัติ"),
         Triple("summary", "สรุปรูปแบบสัญญาณ และวิธีป้องกัน", "วิเคราะห์ออฟไลน์"),
         Triple("voice", "บันทึกเสียง / ฟังและแปลต่อเนื่อง", "ไฟล์ WAV · ถอดเสียงพร้อมแปล"),
         Triple("ai", "ผู้ช่วย AI", "ถาม‑ตอบจากข้อมูลที่สแกนได้"),
@@ -1518,8 +1545,8 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("addons", "อุปกรณ์เสริม & ส่วนเสริม", "Plugin ซอฟต์แวร์ + ฮาร์ดแวร์ที่ต่อเพิ่มได้"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val badges = mapOf("whatsnew" to APP_VERSION, "signatures" to "ใหม่", "response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่", "replay" to "ใหม่")
-    val icons = mapOf("whatsnew" to Ico.list, "signatures" to Ico.detect, "response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "replay" to Ico.watch, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("whatsnew" to APP_VERSION, "signatures" to "ใหม่", "response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่", "replay" to "ใหม่", "selfcheck" to "ใหม่")
+    val icons = mapOf("whatsnew" to Ico.list, "signatures" to Ico.detect, "response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "replay" to Ico.watch, "selfcheck" to Ico.check, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
@@ -1536,6 +1563,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
                     "privacy" -> PrivacyTab()
                     "guard" -> GuardTab()
                     "replay" -> ReplayScreen()
+                    "selfcheck" -> SelfCheckScreen()
                     "summary" -> SummaryTab()
                     "voice" -> VoiceTab()
                     "ai" -> AiTab()

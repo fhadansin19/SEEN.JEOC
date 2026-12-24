@@ -69,6 +69,13 @@ object Prefs {
     var cotEnabled: Boolean get() = bool("cotEnabled", false); set(v) = put("cotEnabled", v)
     var cotHost: String get() = str("cotHost", "239.2.3.1"); set(v) = put("cotHost", v.trim())
     var cotPort: Int get() = int("cotPort", 6969); set(v) = put("cotPort", v)
+
+    /** อ่านการแจ้งเตือนออกเสียง (TTS) เมื่อพบระดับเตือน/เฝ้าระวัง */
+    var ttsAlerts: Boolean get() = bool("ttsAlerts", false); set(v) = put("ttsAlerts", v)
+    /** โหมดประหยัดพลังงาน/ลดความร้อน — ลดจังหวะสแกน */
+    var powerSave: Boolean get() = bool("powerSave", false); set(v) = put("powerSave", v)
+    /** PIN ล็อกแอป (ว่าง = ปิด) เก็บเป็นแฮช */
+    var pinLock: String get() = str("pinLock", ""); set(v) = put("pinLock", v)
     /** อากาศยาน: 0 = ออนไลน์, 1 = เครื่องรับในหน่วย, 2 = ปิด */
     var airSource: Int get() = int("airSource", 0); set(v) = put("airSource", v)
     var airLocalUrl: String get() = str("airLocalUrl", "http://192.168.1.50:8080/data/aircraft.json"); set(v) = put("airLocalUrl", v.trim())

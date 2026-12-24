@@ -67,6 +67,8 @@ import com.seen.jeoc.OverlayTx
 import com.seen.jeoc.Guard
 import com.seen.jeoc.Hub
 import com.seen.jeoc.LANGS
+import com.seen.jeoc.Findings
+import com.seen.jeoc.GeoStore
 import com.seen.jeoc.Prefs
 import com.seen.jeoc.Recorder
 import com.seen.jeoc.Sdr
@@ -944,6 +946,8 @@ fun SettingsTab() {
     var snd by remember { mutableStateOf(Prefs.alertSound) }
     var vib by remember { mutableStateOf(Prefs.alertVibrate) }
     var scr by remember { mutableStateOf(Prefs.keepScreenOn) }
+    var ttsA by remember { mutableStateOf(Prefs.ttsAlerts) }
+    var pwr by remember { mutableStateOf(Prefs.powerSave) }
     var saved by remember { mutableStateOf(false) }
 
     @Composable
@@ -968,6 +972,30 @@ fun SettingsTab() {
         Toggle("เสียงเตือน", snd) { snd = it; Prefs.alertSound = it }
         Toggle("สั่นเตือน", vib) { vib = it; Prefs.alertVibrate = it }
         Toggle("หน้าจอไม่ดับขณะเปิดแอป", scr) { scr = it; Prefs.keepScreenOn = it }
+        Toggle("อ่านแจ้งเตือนออกเสียง (TTS)", ttsA) { ttsA = it; Prefs.ttsAlerts = it }
+        Toggle("โหมดประหยัดพลังงาน/ลดความร้อน", pwr) { pwr = it; Prefs.powerSave = it }
+        if (pwr) Body("ลดจังหวะสแกนเหลือทุก 3 วินาที — ประหยัดแบตและลดความร้อนเมื่อเฝ้านาน", size = 11, color = pal.dim)
+
+        Section("ความปลอดภัย (PIN & ลบฉุกเฉิน)", "ล็อกแอปด้วย PIN · ลบข้อมูลทั้งหมดเมื่อจำเป็น")
+        var pinSet by remember { mutableStateOf(Prefs.pinLock.isNotEmpty()) }
+        var pinIn by remember { mutableStateOf("") }
+        var wipeArm by remember { mutableStateOf(false) }
+        if (pinSet) {
+            Body("ตั้ง PIN ไว้แล้ว — แอปจะถามเมื่อเปิด", size = 12, color = pal.accent)
+            Button(onClick = { Prefs.pinLock = ""; pinSet = false; pinIn = "" }) { Text("ปิด PIN") }
+        } else {
+            OutlinedTextField(pinIn, { pinIn = it.filter { c -> c.isDigit() }.take(6) }, Modifier.fillMaxWidth(), label = { Text("ตั้ง PIN 4–6 หลัก") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+            Button(onClick = { if (pinIn.length in 4..6) { Prefs.pinLock = com.seen.jeoc.PinUtil.hash(pinIn); pinSet = true; pinIn = "" } }, enabled = pinIn.length in 4..6) { Text("ตั้ง PIN") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Body("ลบฉุกเฉิน: ลบบันทึกปฏิบัติการ สิ่งที่พบ และฐานข้อมูลที่ลงทะเบียนทั้งหมด (กู้คืนไม่ได้)", size = 11, color = pal.danger)
+        Button(onClick = {
+            if (!wipeArm) wipeArm = true else {
+                com.seen.jeoc.OpLog.files().forEach { it.delete() }; com.seen.jeoc.OpLog.reload()
+                Findings.clear(); GeoStore.clearRegistry(); wipeArm = false
+            }
+        }) { Text(if (wipeArm) "⚠ กดอีกครั้งเพื่อลบถาวร" else "ลบฉุกเฉิน") }
 
         Section("ส่งเป้าขึ้น ATAK / TAK (CoT)", "ข้อมูลเครือข่าย ไม่ใช่การส่งคลื่น · เปิดเองเท่านั้น · ใช้ในเครือข่ายหน่วย")
         val cotScope = rememberCoroutineScope()

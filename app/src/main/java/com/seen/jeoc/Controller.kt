@@ -54,13 +54,15 @@ object Controller {
         Air.start(s, a)
         RfBandWatch.start(s)
         Cot.start(s, a)
+        Tts.init(a)
+        AlertVoice.start(s)
         s.launch {
             while (isActive) {
                 Hub.tick()
                 runCatching { Guard.check(a) }
                 runCatching { Locator.tick(a) }
                 runCatching { Interference.tick(a) }
-                delay(1000)
+                delay(if (Prefs.powerSave) 3000 else 1000)   // โหมดประหยัด: ลดจังหวะสแกน
             }
         }
         Hub.running.value = true
