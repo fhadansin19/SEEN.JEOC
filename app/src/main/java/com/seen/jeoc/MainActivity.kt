@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         GeoStore.init(this)
+        OpLog.init(this)
         runCatching { Retention.cleanup(this) }
         val firstLaunch = savedInstanceState == null
         setContent {

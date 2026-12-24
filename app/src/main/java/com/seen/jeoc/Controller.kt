@@ -42,6 +42,8 @@ object Controller {
         app = a
         Prefs.init(a)
         GeoStore.init(a)
+        OpLog.init(a)
+        OpLog.session(true)
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         scope = s
         val au = AudioScanner(a)

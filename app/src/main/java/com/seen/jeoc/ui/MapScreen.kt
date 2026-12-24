@@ -87,6 +87,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -573,6 +574,9 @@ fun MapTab() {
                     val base = File(c.cacheDir, "osmdroid")
                     cfg.osmdroidBasePath = base
                     cfg.osmdroidTileCache = File(base, "tiles")
+                    // เก็บไทล์ที่ดาวน์โหลดไว้นาน (1 ปี) เพื่อใช้งานออฟไลน์
+                    cfg.expirationOverrideDuration = 365L * 24 * 60 * 60 * 1000
+                    cfg.tileFileSystemCacheMaxBytes = 900L * 1024 * 1024
                     MapView(c).apply {
                         clipToOutline = true
                         setTileSource(TileSourceFactory.MAPNIK)
@@ -601,6 +605,29 @@ fun MapTab() {
                 RoundBtn(Ico.map, "เปลี่ยนแบบแผนที่", false) { style = (style + 1) % 4; Prefs.mapStyle = style; msg = "แผนที่: ${STYLE_NAMES[style]}" }
                 RoundBtn(Ico.radar, "แสดงลำแสงกวาด", sweepOn) { sweepOn = !sweepOn; Prefs.mapSweep = sweepOn }
                 RoundBtn(Ico.satellite, "ดาวเทียม / GNSS", satView) { satView = !satView; if (satView) Sky.refreshLeo() }
+                RoundBtn(Ico.save, "ดาวน์โหลดแผนที่พื้นที่นี้ (ออฟไลน์)", false) {
+                    val mv = mapRef[0]
+                    if (mv == null) { msg = "แผนที่ยังไม่พร้อม" } else {
+                        val z0 = mv.zoomLevelDouble.toInt().coerceIn(10, 16)
+                        val zmax = (z0 + 2).coerceAtMost(17)
+                        val cm = CacheManager(mv)
+                        val possible = runCatching { cm.possibleTilesInArea(mv.boundingBox, z0, zmax) }.getOrDefault(0)
+                        if (possible > 6000) {
+                            msg = "พื้นที่/ซูมกว้างไป (~$possible ไทล์) — ซูมเข้าก่อนแล้วลองใหม่"
+                        } else {
+                            msg = "เริ่มดาวน์โหลด ~$possible ไทล์ (ซูม $z0–$zmax)…"
+                            cm.downloadAreaAsync(ctx, mv.boundingBox, z0, zmax, object : CacheManager.CacheManagerCallback {
+                                override fun onTaskComplete() { msg = "ดาวน์โหลดแผนที่ออฟไลน์เสร็จ ✓ ใช้ได้แม้ไม่มีเน็ต" }
+                                override fun onTaskFailed(errors: Int) { msg = "ดาวน์โหลดไม่ครบ ($errors ไทล์ผิดพลาด)" }
+                                override fun updateProgress(progress: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {
+                                    if (progress % 20 == 0) msg = "กำลังดาวน์โหลด $progress% (ซูม $currentZoomLevel)"
+                                }
+                                override fun downloadStarted() {}
+                                override fun setPossibleTilesInArea(total: Int) {}
+                            })
+                        }
+                    }
+                }
                 RoundBtn(Ico.export, "ส่งออก KML", false) {
                     val f = File(ctx.cacheDir, "SEEN_JEOC_map.kml")
                     f.writeText(GeoStore.kml())

@@ -435,6 +435,7 @@ object Findings {
         list.value = sorted
         area.value = sorted.filter { it.level != Level.INFO }.maxByOrNull { it.level.rank }?.level ?: Level.INFO
         if (area.value != Level.INFO) lastIncident.value = now
+        OpLog.onUpdate(sorted, area.value, now)
 
         if (live.isNotEmpty()) {
             log.value = prev + live.associateBy { it.id }
@@ -465,6 +466,7 @@ object Findings {
     fun stopped() {
         seenMem?.let { saveSeen(System.currentTimeMillis(), force = true) }
         list.value = emptyList(); area.value = Level.INFO
+        OpLog.session(false)
     }
 
     fun clear() {
