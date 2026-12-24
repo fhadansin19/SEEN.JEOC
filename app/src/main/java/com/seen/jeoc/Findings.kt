@@ -428,14 +428,15 @@ object Findings {
 
         // ---------- กิจกรรม RF จาก SDR (ADS-B 1090 / รีโมต 433·915) — ตรวจกิจกรรม ไม่ถอดรหัส ----------
         RfBandWatch.hits.value.forEach { h ->
-            val lvl = if (h.margin >= 20f) Level.WATCH else Level.SUSPECT
+            val lvl = if (h.jam) Level.ALERT else if (h.margin >= 20f) Level.WATCH else Level.SUSPECT
+            val detail = if (h.jam) "%.0f MHz · ครอบคลุม %.0f%% · ยกทั้งแถบ (ลักษณะการแจม)".format(h.hz / 1e6, h.occ * 100)
+            else "%.0f MHz · แรง %.0f dBm · เหนือพื้น %.0f dB".format(h.hz / 1e6, h.db, h.margin)
             out += Finding(
-                h.key, h.type, lvl, h.label,
-                "%.0f MHz · แรง %.0f dBm · เหนือพื้น %.0f dB".format(h.hz / 1e6, h.db, h.margin),
-                listOf(FSource(SrcKind.SDR, "SDR ${"%.3f".format(h.hz / 1e6)} MHz", "กิจกรรม (ยังไม่ถอดรหัส)", h.t)),
+                h.key, h.type, lvl, h.label, detail,
+                listOf(FSource(SrcKind.SDR, "SDR ${"%.3f".format(h.hz / 1e6)} MHz", if (h.jam) "ตรวจการแจม (ยกทั้งแถบ)" else "กิจกรรม (ยังไม่ถอดรหัส)", h.t)),
                 first(h.key, h.t), h.t, 1,
-                dbm = h.db, confidence = "ต่ำ", why = h.why, unconfirmed = true,
-                lat = me?.lat, lon = me?.lon, posKind = me?.let { "ทิศทางจาก SDR ยังไม่ได้ (ตำแหน่งเรา)" },
+                dbm = h.db, confidence = if (h.jam) "กลาง" else "ต่ำ", why = h.why, unconfirmed = true,
+                lat = me?.lat, lon = me?.lon, posKind = me?.let { "หาทิศแหล่งรบกวนได้ที่ปุ่มหาทิศ" },
             )
         }
 

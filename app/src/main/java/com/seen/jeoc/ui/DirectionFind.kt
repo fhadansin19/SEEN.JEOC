@@ -107,15 +107,22 @@ private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
     val pal = LocalPal.current
     val ctx = LocalContext.current
 
-    // โหมดแหล่งที่มา: 0 = วิทยุ (RF), 1 = เสียง (acoustic). ไม่มีสัญญาณ RF → ล็อกที่เสียง
-    var mode by remember(targetId) { mutableIntStateOf(if (targetId == null) 1 else 0) }
+    // โหมดหาทิศแหล่งรบกวน (แจม) — targetId = "jam:<hz>"
+    val jamHz = targetId?.takeIf { it.startsWith("jam:") }?.removePrefix("jam:")?.toLongOrNull()
+    val jamAvail = jamHz != null
+    val rfId = if (jamAvail) null else targetId
+
+    // โหมดแหล่งที่มา: 0 = วิทยุ (RF), 1 = เสียง (acoustic), 2 = แจม/SDR
+    var mode by remember(targetId) { mutableIntStateOf(if (jamAvail) 2 else if (targetId == null) 1 else 0) }
     val isSound = mode == 1
-    val mapKey = if (isSound) "sound" else (targetId ?: "sound")
+    val isJam = mode == 2
+    val mapKey = if (isJam) "jam" else if (isSound) "sound" else (rfId ?: "sound")
 
     DisposableEffect(targetId) {
         GeoStore.startCompass(ctx)
-        if (targetId != null) Sweep.start(targetId)
-        onDispose { runCatching { HuntAudio.stop() }; if (targetId != null) Sweep.stop(); GeoStore.stopCompass(ctx) }
+        if (rfId != null) Sweep.start(rfId)
+        if (jamHz != null) com.seen.jeoc.Sdr.setFreq(jamHz)
+        onDispose { runCatching { HuntAudio.stop() }; if (rfId != null) Sweep.stop(); GeoStore.stopCompass(ctx) }
     }
 
     val heading by GeoStore.heading.collectAsState()
@@ -123,13 +130,18 @@ private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
     val me by GeoStore.me.collectAsState()
     val sigs by Hub.signals.collectAsState()
     val audioLv by Hub.audioLevel.collectAsState()
+    val sdrDb by com.seen.jeoc.Sdr.centerDb.collectAsState()
     val trail by Sweep.trail.collectAsState()
     val hunting by HuntAudio.on.collectAsState()
     val lobs by DF.lobs.collectAsState()
     val fix by DF.fix.collectAsState()
 
-    // ค่าความแรงปัจจุบันตามโหมด: RF = dBm, เสียง = ระดับไมค์ (dB, ยิ่งมากยิ่งดัง)
-    val level: Float? = if (isSound) (if (audioLv.isNaN()) null else audioLv) else targetId?.let { sigs[it]?.level }
+    // ค่าความแรงปัจจุบันตามโหมด: RF = dBm · เสียง = ระดับไมค์ · แจม = พลังงาน SDR ที่ย่านนั้น
+    val level: Float? = when {
+        isJam -> sdrDb
+        isSound -> if (audioLv.isNaN()) null else audioLv
+        else -> rfId?.let { sigs[it]?.level }
+    }
     val polar = remember(targetId, mode) { FloatArray(24) { Float.NaN } }
     var ver by remember(targetId, mode) { mutableIntStateOf(0) }
 
@@ -137,9 +149,12 @@ private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
     LaunchedEffect(targetId, mode) {
         while (true) {
             val h = GeoStore.heading.value
-            val lv = if (isSound) { val a = Hub.audioLevel.value; if (a.isNaN()) null else a }
-            else targetId?.let { Hub.signals.value[it]?.level }
-            val thr = if (isSound) -120f else -110f
+            val lv = when {
+                isJam -> com.seen.jeoc.Sdr.centerDb.value
+                isSound -> { val a = Hub.audioLevel.value; if (a.isNaN()) null else a }
+                else -> rfId?.let { Hub.signals.value[it]?.level }
+            }
+            val thr = if (isSound) -120f else -130f
             if (h != null && lv != null && lv > thr) {
                 val b = ((((h % 360f) + 360f) % 360f) / 15f).toInt().coerceIn(0, 23)
                 if (polar[b].isNaN() || lv > polar[b]) { polar[b] = lv; ver++ }
@@ -174,7 +189,7 @@ private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
                     Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
                         .background(if (on) pal.accent.copy(alpha = 0.18f) else pal.card)
                         .border(1.dp, if (on) pal.accent else pal.border, RoundedCornerShape(10.dp))
-                        .let { if (targetId != null || idx == 1) it.clickable { mode = idx } else it }
+                        .clickable { mode = idx }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -184,8 +199,11 @@ private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
                     }
                 }
             }
-            seg(0, "วิทยุ (RF)", Ico.waves, !isSound)
-            seg(1, "เสียง", Ico.mic, isSound)
+            when {
+                jamAvail -> { seg(2, "แจม (SDR)", Ico.waves, isJam); seg(1, "เสียง", Ico.mic, isSound) }
+                rfId != null -> { seg(0, "วิทยุ (RF)", Ico.waves, !isSound); seg(1, "เสียง", Ico.mic, isSound) }
+                else -> seg(1, "เสียง", Ico.mic, true)
+            }
         }
         if (isSound) Text("หาทิศจากเสียงโดรน/มอเตอร์ — เล็งไมค์ (ปลายล่างมือถือ) ไปทางเสียง แล้วหมุนช้าๆ", fontSize = 11.5.sp, color = pal.muted, modifier = Modifier.padding(top = 6.dp))
 
@@ -238,8 +256,10 @@ private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
             if (acc < 2) Text("⚠ เข็มทิศยังไม่แม่น — หมุนมือถือเป็นเลข 8 เพื่อคาลิเบรต", fontSize = 11.5.sp, color = pal.warn, modifier = Modifier.padding(top = 4.dp))
         }
 
-        // ===== 2) ไกเกอร์ (RF) / มิเตอร์ความดัง (เสียง) =====
-        if (!isSound) {
+        if (isJam) Text("หาทิศแหล่งรบกวน (แจม) — ใช้พลังงาน SDR ที่ย่านถูกแจม · ได้ผลดีเมื่อใช้เสาทิศทาง (ยากิ/แพตช์) หรือเคลื่อนที่ยิงเส้นหลายจุด", fontSize = 11.5.sp, color = pal.muted, modifier = Modifier.padding(top = 6.dp))
+
+        // ===== 2) ไกเกอร์ (RF) / มิเตอร์ (เสียง/แจม) =====
+        if (!isSound && !isJam) {
             val bars = Sweep.bars(level ?: Float.NaN)
             val (trendTxt, _) = Sweep.trend()
             Pane(Modifier.fillMaxWidth().padding(top = 10.dp), bg = pal.card) {
@@ -267,7 +287,7 @@ private fun DfScreen(targetId: String?, title: String, onClose: () -> Unit) {
             Pane(Modifier.fillMaxWidth().padding(top = 10.dp), bg = pal.card) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Ic(Ico.mic, pal.accent, 18.dp); Spacer(Modifier.width(7.dp))
-                    Text("มิเตอร์ความดัง (เสียง)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                    Text(if (isJam) "มิเตอร์พลังงานแจม (SDR)" else "มิเตอร์ความดัง (เสียง)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     repeat(5) { i ->

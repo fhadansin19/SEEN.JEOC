@@ -8,6 +8,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -793,13 +797,19 @@ fun SdrTab() {
         if (connected) {
             var rfw by remember { mutableStateOf(com.seen.jeoc.Prefs.rfWatch) }
             val rfHits by com.seen.jeoc.RfBandWatch.hits.collectAsState()
-            Section("เฝ้าฟังกิจกรรม ADS-B / รีโมต (SDR)", "หมุนย่าน 1090 · 433 · 915 ตรวจ “กิจกรรม” ไม่ถอดรหัส · ขึ้นเป็นสิ่งที่พบ")
+            Section("เฝ้าฟัง ADS-B / รีโมต / แจม GNSS (SDR)", "หมุนย่าน 1575(GNSS)·1090·433·915 · ตรวจกิจกรรม + จับการแจม (ยกทั้งแถบ)")
             ToggleRow("เปิดเฝ้าฟังย่าน (SDR จะหมุนจูนเนอร์เอง)", rfw, if (rfw) "กำลังหมุนย่าน — หยุดใช้ SDR มือเพื่อให้ได้ผล" else "ปิดอยู่ (ใช้ SDR มือได้ตามปกติ)", last = true) {
                 rfw = it; com.seen.jeoc.Prefs.rfWatch = it
             }
             if (rfw && rfHits.isNotEmpty()) rfHits.forEach { h ->
-                Body("• ${h.label} — %.0f MHz · แรง %.0f dBm (เหนือพื้น %.0f dB)".format(h.hz / 1e6, h.db, h.margin), color = pal.warn, size = 11)
+                Body((if (h.jam) "⚠ " else "• ") + "${h.label} — %.0f MHz".format(h.hz / 1e6) + if (h.jam) " · ครอบคลุม %.0f%%".format(h.occ * 100) else " · แรง %.0f dBm".format(h.db), color = if (h.jam) pal.danger else pal.warn, size = 11)
             }
+            // ปรับเกณฑ์ตรวจการแจม (คาลิเบรตในสนาม)
+            var jo by remember { mutableStateOf(com.seen.jeoc.Prefs.jamOcc) }
+            var js by remember { mutableStateOf(com.seen.jeoc.Prefs.jamSpan) }
+            Stepper("เกณฑ์ครอบคลุมขั้นต่ำ (แจม)", "$jo%", { jo = (jo - 5).coerceIn(20, 90); com.seen.jeoc.Prefs.jamOcc = jo }, { jo = (jo + 5).coerceIn(20, 90); com.seen.jeoc.Prefs.jamOcc = jo })
+            Stepper("span สูงสุดที่ถือว่ายกทั้งแถบ", "$js dB", { js = (js - 2).coerceIn(8, 40); com.seen.jeoc.Prefs.jamSpan = js }, { js = (js + 2).coerceIn(8, 40); com.seen.jeoc.Prefs.jamSpan = js })
+            Body("ครอบคลุมสูง + span ต่ำ = ยกทั้งแถบ (ลักษณะการแจม) · ปรับให้ไว/เข้มตามตัวแจมที่เจอจริง", size = 10, color = pal.dim)
         }
 
         // V7.5: เฝ้าฟังวิทยุ (Scanner) — ว.ดำ/ว.แดง/การบิน/สมัครเล่น
@@ -1086,4 +1096,25 @@ fun SettingsTab() {
             color = pal.dim, size = 12,
         )
     }
+}
+
+@Composable
+private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    val pal = LocalPal.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 13.sp, color = pal.text)
+        StepBtn("−", onMinus)
+        Box(Modifier.width(66.dp), contentAlignment = Alignment.Center) { Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent) }
+        StepBtn("+", onPlus)
+    }
+}
+
+@Composable
+private fun StepBtn(t: String, on: () -> Unit) {
+    val pal = LocalPal.current
+    Box(
+        Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(pal.card)
+            .border(1.dp, pal.border, RoundedCornerShape(8.dp)).clickable { on() },
+        contentAlignment = Alignment.Center,
+    ) { Text(t, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.accent) }
 }

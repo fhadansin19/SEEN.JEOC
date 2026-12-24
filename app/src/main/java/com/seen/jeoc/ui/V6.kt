@@ -1025,8 +1025,11 @@ fun FindingScreen(
                     }
                 }
                 FType.INTERFERENCE, FType.GNSS -> {
-                    Btn(if (f.friendly) "ยกเลิกฝ่ายเรา" else "ฝ่ายเรา", Ico.flag, 1, Modifier.weight(1f)) { Interference.markFriendly(!f.friendly) }
-                    Btn("สถานะ GNSS", Ico.gnss, 1, Modifier.weight(1f)) { onGnss() }
+                    Btn("หาทิศแหล่งรบกวน", Ico.target, 0, Modifier.weight(1.5f)) {
+                        val hz = com.seen.jeoc.RfBandWatch.bands.firstOrNull { it.key == f.id }?.hz ?: 1_575_420_000L
+                        dfTarget = "jam:$hz"; dfOpen = true
+                    }
+                    Btn("GNSS", Ico.gnss, 1, Modifier.weight(0.9f)) { onGnss() }
                 }
                 FType.EAVESDROP -> {
                     Btn("ตรวจหาจุด", Ico.target, 0, Modifier.weight(1.3f), enabled = f.sigIds.isNotEmpty()) { onSweep(f.sigIds.first()) }

@@ -76,6 +76,10 @@ object Prefs {
     var powerSave: Boolean get() = bool("powerSave", false); set(v) = put("powerSave", v)
     /** PIN ล็อกแอป (ว่าง = ปิด) เก็บเป็นแฮช */
     var pinLock: String get() = str("pinLock", ""); set(v) = put("pinLock", v)
+
+    /** เกณฑ์ตรวจการแจม/กวน: ครอบคลุม (%) ขั้นต่ำ และ span (dB) สูงสุดที่ถือว่า "ยกทั้งแถบ" */
+    var jamOcc: Int get() = int("jamOcc", 50); set(v) = put("jamOcc", v.coerceIn(20, 90))
+    var jamSpan: Int get() = int("jamSpan", 20); set(v) = put("jamSpan", v.coerceIn(8, 40))
     /** อากาศยาน: 0 = ออนไลน์, 1 = เครื่องรับในหน่วย, 2 = ปิด */
     var airSource: Int get() = int("airSource", 0); set(v) = put("airSource", v)
     var airLocalUrl: String get() = str("airLocalUrl", "http://192.168.1.50:8080/data/aircraft.json"); set(v) = put("airLocalUrl", v.trim())

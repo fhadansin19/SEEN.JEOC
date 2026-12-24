@@ -64,10 +64,12 @@ fun analyzeSpec(spec: FloatArray): SpecAnalysis? {
     val peak = sorted.last()
     val span = peak - floor
     val occ = spec.count { it > floor + 8f }.toFloat() / spec.size
+    val jamOcc = com.seen.jeoc.Prefs.jamOcc / 100f
+    val jamSpan = com.seen.jeoc.Prefs.jamSpan.toFloat()
     val act = when {
-        occ > 0.5f && span < 20f -> Act.JAM        // ยกทั้งแถบ ไม่พุ่งเป็นพีคเดียว → กวน/บรอดแบนด์
-        span >= 18f && occ < 0.18f -> Act.CARRIER  // พีคแคบแรง → พาหะเดียว
-        occ in 0.18f..0.5f -> Act.BUSY
+        occ >= jamOcc && span <= jamSpan -> Act.JAM     // ยกทั้งแถบ ไม่พุ่งเป็นพีคเดียว → กวน/บรอดแบนด์
+        span >= 18f && occ < 0.18f -> Act.CARRIER       // พีคแคบแรง → พาหะเดียว
+        occ in 0.18f..jamOcc -> Act.BUSY
         else -> Act.QUIET
     }
     return SpecAnalysis(act, occ, span, floor, peak)
