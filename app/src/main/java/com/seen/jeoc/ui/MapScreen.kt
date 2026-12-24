@@ -74,7 +74,10 @@ import com.seen.jeoc.Band
 import com.seen.jeoc.DronePt
 import com.seen.jeoc.GeoSample
 import com.seen.jeoc.GeoStore
+import com.seen.jeoc.FType
+import com.seen.jeoc.Findings
 import com.seen.jeoc.Hub
+import com.seen.jeoc.Level
 import com.seen.jeoc.Kind
 import com.seen.jeoc.MyLoc
 import com.seen.jeoc.Prefs
