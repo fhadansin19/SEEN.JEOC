@@ -709,7 +709,7 @@ private fun RadarFullDialog(onMap: () -> Unit, onReport: () -> Unit, onClose: ()
         val top = active.maxByOrNull { it.level.rank }
         val ribbon = if (!running) pal.muted else if (area == Level.INFO) pal.accent else pal.lvlFill(area)
 
-        Surface(Modifier.fillMaxSize(), color = pal.dark) {
+        Surface(color = pal.bg, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 // Threat ribbon
                 Row(
