@@ -304,6 +304,9 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
     var unlocked by rememberSaveable { mutableStateOf(com.seen.jeoc.Prefs.pinLock.isEmpty()) }
     if (!unlocked) { PinGate { unlocked = true }; return }
 
+    val fieldOn by FieldMode.on.collectAsState()
+    if (fieldOn) { FieldModeScreen { FieldMode.on.value = false }; return }
+
     Surface(Modifier.fillMaxSize(), color = pal.bg) {
         Column(Modifier.fillMaxSize()) {
             Stripe()
@@ -335,7 +338,7 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                             Box(Modifier.weight(1f)) { TranslateTab(onPhrases = { talk = "phrases" }, onSplit = { talk = "split" }, onReport = { openReport(null) }) }
                         }
                     }
-                    else -> MoreV6(more, onOpen = { more = it }, reportPick = reportPick, onClear = onClear)
+                    else -> MoreV6(more, onOpen = { if (it == "field") FieldMode.on.value = true else more = it }, reportPick = reportPick, onClear = onClear)
                 }
             }
             BottomNav(if (findingId != null || targetId != null) -1 else tab) { i ->
@@ -1540,6 +1543,7 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("guard", "โหมดตั้งรับ และบันทึกเหตุการณ์", "ฐานสภาพแวดล้อม · เตือนเสียง/สั่น"),
         Triple("replay", "บันทึกปฏิบัติการ & เล่นย้อน", "ไทม์ไลน์สิ่งที่พบ · กันหาย · ตรวจการแก้ไข (hash)"),
         Triple("selfcheck", "ตรวจความพร้อมระบบ", "สิทธิ์ · เซนเซอร์ · GPS · SDR ก่อนออกปฏิบัติ"),
+        Triple("field", "โหมดสนาม / สเตลธ์", "จอมืดลดแสง · ปุ่มใหญ่ · เตือนสั่น/เสียง เหมาะซุ่มเฝ้า"),
         Triple("summary", "สรุปรูปแบบสัญญาณ และวิธีป้องกัน", "วิเคราะห์ออฟไลน์"),
         Triple("voice", "บันทึกเสียง / ฟังและแปลต่อเนื่อง", "ไฟล์ WAV · ถอดเสียงพร้อมแปล"),
         Triple("ai", "ผู้ช่วย AI", "ถาม‑ตอบจากข้อมูลที่สแกนได้"),
@@ -1548,8 +1552,8 @@ fun MoreV6(sub: String, onOpen: (String) -> Unit, reportPick: String?, onClear: 
         Triple("addons", "อุปกรณ์เสริม & ส่วนเสริม", "Plugin ซอฟต์แวร์ + ฮาร์ดแวร์ที่ต่อเพิ่มได้"),
         Triple("settings", "ตั้งค่า", "เกณฑ์เตือน · ธีม · API key"),
     )
-    val badges = mapOf("whatsnew" to APP_VERSION, "signatures" to "ใหม่", "response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่", "replay" to "ใหม่", "selfcheck" to "ใหม่")
-    val icons = mapOf("whatsnew" to Ico.list, "signatures" to Ico.detect, "response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "replay" to Ico.watch, "selfcheck" to Ico.check, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
+    val badges = mapOf("whatsnew" to APP_VERSION, "signatures" to "ใหม่", "response" to "ใหม่", "camera" to "ใหม่", "antenna" to "ใหม่", "addons" to "ใหม่", "translate" to "ทดลอง", "checklist" to "ใหม่", "replay" to "ใหม่", "selfcheck" to "ใหม่", "field" to "ใหม่")
+    val icons = mapOf("whatsnew" to Ico.list, "signatures" to Ico.detect, "response" to Ico.target, "camera" to Ico.cam, "antenna" to Ico.waves, "addons" to Ico.sdr, "translate" to Ico.translate, "checklist" to Ico.shield, "report" to Ico.doc, "privacy" to Ico.lock, "guard" to Ico.shield, "replay" to Ico.watch, "selfcheck" to Ico.check, "field" to Ico.shield, "summary" to Ico.list, "voice" to Ico.mic, "ai" to Ico.detect, "sdr" to Ico.sdr, "settings" to Ico.edit)
     if (sub.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
             BackBar(items.firstOrNull { it.first == sub }?.second ?: "", onBack = { onOpen("") })
