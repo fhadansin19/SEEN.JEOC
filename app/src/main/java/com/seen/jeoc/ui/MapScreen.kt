@@ -682,6 +682,12 @@ fun MapTab() {
                 }
             }
 
+            // ปุ่มซูมเข้า/ออก (มุมขวาล่าง)
+            Column(Modifier.align(Alignment.BottomEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RoundBtn(Ico.plus, "ซูมเข้า", false) { follow = false; mapRef[0]?.controller?.zoomIn() }
+                RoundBtn(Ico.minus, "ซูมออก", false) { follow = false; mapRef[0]?.controller?.zoomOut() }
+            }
+
             // ปุ่มควบคุมแผนที่ (มุมขวาบน 4 ปุ่ม)
             Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RoundBtn(Ico.target, "ตามตำแหน่งเรา", follow) { follow = true; me?.let { goTo(it.lat, it.lon); follow = true } }

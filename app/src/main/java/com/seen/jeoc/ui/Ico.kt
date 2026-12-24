@@ -63,6 +63,8 @@ object Ico {
     val phone: ImageVector by lazy { v("phone", "M7,2.5h10a1.5,1.5 0 0 1 1.5,1.5v16a1.5,1.5 0 0 1 -1.5,1.5h-10a1.5,1.5 0 0 1 -1.5,-1.5v-16a1.5,1.5 0 0 1 1.5,-1.5z", "M10 5.2h4", "F:M10.8,18.5a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0") }
     val satellite: ImageVector by lazy { v("satellite", "M9.5,9.5h5v5h-5z", "M9.5 10.5L5.5 6.5", "M14.5 10.5L18.5 6.5", "M6,4h3v3z", "M18,4h-3v3z", "M13.5 14q4 1 4 5") }
     val save: ImageVector by lazy { v("save", "M12 3L12 15", "M7 11L12 16L17 11", "M5 20L19 20") }
+    val plus: ImageVector by lazy { v("plus", "M12 5L12 19", "M5 12L19 12") }
+    val minus: ImageVector by lazy { v("minus", "M5 12L19 12") }
 }
 
 /** ไอคอนเส้นของแอป — สีตาม tint */
