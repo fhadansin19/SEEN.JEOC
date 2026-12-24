@@ -390,7 +390,18 @@ class GnssScanner(private val ctx: Context) : Scanner {
         if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
             runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000L, 0f, listener, Looper.getMainLooper()) }
         }
-        runCatching { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { GeoStore.onLocation(it) } }
+        // ตำแหน่งเริ่มต้นทันที: เอา last-known ที่ใหม่สุดจากทุกผู้ให้บริการ (กันหน้าจอค้าง "รอพิกัด")
+        runCatching {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+                .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                .maxByOrNull { it.time }?.let { GeoStore.onLocation(it) }
+        }
+        // อัปเดตแบบ passive (ฟรี ไม่กินแบตเพิ่ม)
+        runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 2000L, 0f, listener, Looper.getMainLooper()) }
+        // Android 12+ : ตัวรวมตำแหน่ง (fused) เร็วและแม่นกว่า ถ้ามี
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lm.allProviders.contains(LocationManager.FUSED_PROVIDER)) {
+            runCatching { lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper()) }
+        }
     }
 
     private fun cons(t: Int) = when (t) {

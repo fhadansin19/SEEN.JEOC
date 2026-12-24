@@ -79,8 +79,9 @@ object GeoStore {
         val now = System.currentTimeMillis()
         val m = MyLoc(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 50f, now, if (l.hasSpeed()) l.speed else 0f)
         val prev = me.value
-        // ใช้ GPS ก่อน ถ้าค่าจากเครือข่ายหยาบกว่ามากในช่วงสั้น ๆ ให้ข้าม
-        if (prev != null && now - prev.t < 5_000 && m.acc > prev.acc * 3) return
+        // กันตำแหน่งค้าง: ข้ามเฉพาะค่าที่หยาบกว่ามาก (+40 ม. และ >80 ม.) ขณะเพิ่งมีค่าดีสดๆ
+        // (เดิมใช้ acc*3 ทำให้ค้างได้ถ้า GPS แกว่ง — prev ไม่อัปเดตเลย)
+        if (prev != null && now - prev.t < 4_000 && m.acc > prev.acc + 40f && m.acc > 80f) return
         me.value = m
         val tr = track.value
         val last = tr.lastOrNull()
@@ -215,6 +216,7 @@ object GeoStore {
         if (compassListener != null) return
         val sm = ctx.getSystemService(SensorManager::class.java) ?: return
         val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: return
+        sx = 0.0; sy = 0.0; declAt = 0L; heading.value = null   // รีเซ็ตตัวกรอง กันค้างค่าจากรอบก่อน
         val rot = FloatArray(9); val remap = FloatArray(9); val ori = FloatArray(3)
         val l = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {

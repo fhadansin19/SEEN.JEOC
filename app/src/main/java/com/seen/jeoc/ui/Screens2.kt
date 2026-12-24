@@ -596,6 +596,7 @@ fun SdrSpectrumTab() {
     val wf by Sdr.waterfall.collectAsState()
     val peak by Sdr.peak.collectAsState()
     val sweep by Sdr.sweep.collectAsState()
+    val fDb by Sdr.floorDb.collectAsState()
     val watching by SdrWatch.active.collectAsState()
     val watchStatus by SdrWatch.status.collectAsState()
     val watchHits by SdrWatch.hits.collectAsState()
@@ -613,9 +614,10 @@ fun SdrSpectrumTab() {
         }
         if (sweep == null) {
             Section("สเปกตรัม %.3f MHz".format(center / 1e6), peak?.let { "จุดสูงสุด %.4f MHz • %.0f dB".format(it.first / 1e6, it.second) })
-            LinearSpectrum(spec, center - Sdr.RATE / 2, center + Sdr.RATE / 2, -90f, -10f, peak?.first)
+            val loDb = fDb - 6f; val hiDb = maxOf(fDb + 30f, (peak?.second ?: fDb) + 6f)
+            LinearSpectrum(spec, center - Sdr.RATE / 2, center + Sdr.RATE / 2, loDb, hiDb, peak?.first)
             Spacer(Modifier.height(6.dp))
-            Waterfall(wf, -80f, -20f, 180.dp)
+            Waterfall(wf, fDb - 4f, fDb + 26f, 180.dp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Section("เฝ้าย่านโดรนอัตโนมัติ", "กวาด 433/868/915 MHz วนหาลิงก์ควบคุม")
@@ -754,9 +756,10 @@ fun SdrTab() {
 
         if (sweep == null) {
             Section("สเปกตรัม %.3f MHz".format(center / 1e6), peak?.let { "จุดสูงสุด %.4f MHz • %.0f dB".format(it.first / 1e6, it.second) })
-            LinearSpectrum(spec, center - Sdr.RATE / 2, center + Sdr.RATE / 2, -90f, -10f, peak?.first)
+            val loDb = fDb - 6f; val hiDb = maxOf(fDb + 30f, (peak?.second ?: fDb) + 6f)
+            LinearSpectrum(spec, center - Sdr.RATE / 2, center + Sdr.RATE / 2, loDb, hiDb, peak?.first)
             Spacer(Modifier.height(6.dp))
-            Waterfall(wf, -80f, -20f, 180.dp)
+            Waterfall(wf, fDb - 4f, fDb + 26f, 180.dp)
         }
 
         // V7.5: ตรวจจับคลื่นอัตโนมัติ — มีพีคโผล่เหนือพื้นสัญญาณกี่ dB + เดาชนิด
