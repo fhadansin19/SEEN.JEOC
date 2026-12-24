@@ -8,6 +8,11 @@ object WhatsNew {
     data class Rel(val ver: String, val date: String, val items: List<String>)
 
     val releases = listOf(
+        Rel("V8.10.0 — เดาโปรโตคอล/ยี่ห้อ จากลายเซ็นสเปกตรัม", "ธ.ค. 69", listOf(
+            "สเปกตรัม SDR เดาชนิดลิงก์จากลายเซ็นย่าน+รูปพลังงาน: DJI OcuSync/Wi-Fi FPV, ELRS/Crossfire FHSS, วิดีโอ 5.8G, ADS-B 1090",
+            "แสดงใต้โน้ตย่าน SDR (↳ อาจเป็น…) เมื่อมีพาหะ/ใช้งานหนา/แจม",
+            "ยังเป็นการเดาจากลายเซ็น ไม่ใช่ถอดรหัสเนื้อหา — การถอด Mode S/โปรโตคอลจริงต้องใช้ IQ demod (รุ่นต่อไป)",
+        )),
         Rel("V8.9.0 — CoT รับสองทาง (COP)", "ธ.ค. 69", listOf(
             "รับ CoT จากหน่วยอื่นผ่านเครือข่าย (UDP/multicast) มาแสดงบนแผนที่เดียวกัน (Common Operating Picture)",
             "เปิดเลเยอร์ “หน่วยอื่น (CoT)” บนแผนที่ — สี่เหลี่ยมฟ้า=ฝ่ายเรา · แดง=ศัตรู พร้อม callsign",

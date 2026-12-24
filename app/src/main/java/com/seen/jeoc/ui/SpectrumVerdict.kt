@@ -75,6 +75,27 @@ fun analyzeSpec(spec: FloatArray): SpecAnalysis? {
     return SpecAnalysis(act, occ, span, floor, peak)
 }
 
+/**
+ * เดาโปรโตคอล/ยี่ห้อ จาก "ลายเซ็นสเปกตรัม" (ย่าน + รูปพลังงาน)
+ * ** เป็นการเดาจากลายเซ็น ไม่ใช่การถอดรหัสเนื้อหา — ต้องใช้ IQ demod จริงจึงจะยืนยันได้ **
+ */
+fun protoGuess(hz: Long, a: SpecAnalysis?): String? {
+    val m = hz / 1e6
+    val wide = a != null && a.occ > 0.35f      // ครอบคลุมกว้าง = บรอดแบนด์/วิดีโอ
+    val narrow = a != null && a.span >= 16f && a.occ < 0.18f  // พีคแคบแรง = พาหะ/FHSS
+    return when {
+        m in 2400.0..2483.5 && wide -> "อาจเป็น DJI OcuSync / Wi-Fi FPV (บรอดแบนด์ 2.4G)"
+        m in 2400.0..2483.5 && narrow -> "อาจเป็นลิงก์ควบคุม FHSS (ELRS/DJI 2.4G)"
+        m in 5725.0..5895.0 && wide -> "อาจเป็นวิดีโอ FPV อนาล็อก 5.8G (บรอดแบนด์)"
+        m in 5725.0..5895.0 -> "อาจเป็นวิดีโอลิงก์ดิจิทัล 5.8G"
+        m in 430.0..440.0 -> "อาจเป็น ELRS/telemetry 433 (FSK/LoRa)"
+        m in 902.0..928.0 -> "อาจเป็น ELRS/Crossfire 915 (FHSS)"
+        m in 862.0..876.0 -> "อาจเป็น ELRS/LoRa 868"
+        m in 1080.0..1100.0 -> "พัลส์ ADS-B/ทรานสปอนเดอร์ 1090 (ต้องถอด Mode S เพื่อได้ทะเบียน)"
+        else -> null
+    }
+}
+
 /** การ์ดโน้ตผลวิเคราะห์ (สี/หัวข้อ/รายละเอียด) */
 @Composable
 fun VerdictCard(headline: String, detail: String, col: Color) {
@@ -109,7 +130,13 @@ fun SdrBandVerdict(centerHz: Long, spec: FloatArray, peakHz: Long?, peakDb: Floa
         else -> "ย่าน ${b.name} — พื้นปกติ/เงียบ" to pal.dim
     }
     val margin = a?.let { "เหนือพื้น %.0f dB · ครอบคลุม %.0f%%".format(it.span, it.occ * 100) } ?: ""
-    VerdictCard(head, "ย่านนี้ใช้: ${b.use}${if (margin.isNotBlank()) " · $margin" else ""}", col)
+    val proto = if (a?.act == Act.CARRIER || a?.act == Act.BUSY || a?.act == Act.JAM) protoGuess(centerHz, a) else null
+    val detail = buildString {
+        append("ย่านนี้ใช้: ${b.use}")
+        if (margin.isNotBlank()) append(" · $margin")
+        if (proto != null) append("\n↳ $proto")
+    }
+    VerdictCard(head, detail, col)
 }
 
 /** โน้ตย่าน RF (Wi-Fi 2.4/5G) จากพีคในภาพ + น้ำตก */
