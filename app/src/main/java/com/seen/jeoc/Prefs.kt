@@ -64,6 +64,11 @@ object Prefs {
     var mapSweep: Boolean get() = bool("mapSweep", true); set(v) = put("mapSweep", v)
     /** เฝ้าฟังย่าน ADS-B/รีโมตผ่าน SDR (หมุนจูนเนอร์เอง — ค่าเริ่มต้นปิด) */
     var rfWatch: Boolean get() = bool("rfWatch", false); set(v) = put("rfWatch", v)
+
+    /** ส่งเป้าขึ้น ATAK/TAK ด้วย CoT (ข้อมูลเครือข่าย · opt-in · เครือข่ายหน่วยเท่านั้น) */
+    var cotEnabled: Boolean get() = bool("cotEnabled", false); set(v) = put("cotEnabled", v)
+    var cotHost: String get() = str("cotHost", "239.2.3.1"); set(v) = put("cotHost", v.trim())
+    var cotPort: Int get() = int("cotPort", 6969); set(v) = put("cotPort", v)
     /** อากาศยาน: 0 = ออนไลน์, 1 = เครื่องรับในหน่วย, 2 = ปิด */
     var airSource: Int get() = int("airSource", 0); set(v) = put("airSource", v)
     var airLocalUrl: String get() = str("airLocalUrl", "http://192.168.1.50:8080/data/aircraft.json"); set(v) = put("airLocalUrl", v.trim())

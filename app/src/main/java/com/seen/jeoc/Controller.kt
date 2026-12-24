@@ -53,6 +53,7 @@ object Controller {
         }
         Air.start(s, a)
         RfBandWatch.start(s)
+        Cot.start(s, a)
         s.launch {
             while (isActive) {
                 Hub.tick()

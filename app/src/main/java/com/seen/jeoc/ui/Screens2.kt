@@ -72,6 +72,7 @@ import com.seen.jeoc.Recorder
 import com.seen.jeoc.Sdr
 import com.seen.jeoc.SdrAudio
 import com.seen.jeoc.SdrId
+import com.seen.jeoc.Cot
 import com.seen.jeoc.SdrScanner
 import com.seen.jeoc.SdrWatch
 import com.seen.jeoc.scan.Acoustic
@@ -967,6 +968,26 @@ fun SettingsTab() {
         Toggle("เสียงเตือน", snd) { snd = it; Prefs.alertSound = it }
         Toggle("สั่นเตือน", vib) { vib = it; Prefs.alertVibrate = it }
         Toggle("หน้าจอไม่ดับขณะเปิดแอป", scr) { scr = it; Prefs.keepScreenOn = it }
+
+        Section("ส่งเป้าขึ้น ATAK / TAK (CoT)", "ข้อมูลเครือข่าย ไม่ใช่การส่งคลื่น · เปิดเองเท่านั้น · ใช้ในเครือข่ายหน่วย")
+        val cotScope = rememberCoroutineScope()
+        var cot by remember { mutableStateOf(Prefs.cotEnabled) }
+        var cotHost by rememberSaveable { mutableStateOf(Prefs.cotHost) }
+        var cotPort by rememberSaveable { mutableStateOf(Prefs.cotPort.toString()) }
+        val cotStatus by Cot.status.collectAsState()
+        val cotSent by Cot.sentCount.collectAsState()
+        Toggle("ส่ง CoT ให้ ATAK/TAK", cot) { cot = it; Prefs.cotEnabled = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(cotHost, { cotHost = it; Prefs.cotHost = it }, Modifier.weight(2f), label = { Text("IP (239.2.3.1 = multicast)") }, singleLine = true)
+            OutlinedTextField(cotPort, { cotPort = it.filter { c -> c.isDigit() }; cotPort.toIntOrNull()?.let { p -> Prefs.cotPort = p } }, Modifier.weight(1f), label = { Text("พอร์ต") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { Cot.test(cotScope) }) { Text("ส่งทดสอบ") }
+            Body("ส่งสะสม $cotSent เป้า", size = 11, color = pal.dim)
+        }
+        if (cotStatus.isNotBlank()) Body(cotStatus, size = 11, color = pal.muted)
+        Body("ค่าเริ่มต้น 239.2.3.1:6969 (SA ของ ATAK) · ตั้ง IP เซิร์ฟเวอร์ TAK ได้ · ส่งเฉพาะเป้าที่มีพิกัด ไม่ส่ง MAC/ชื่อดิบ", size = 11, color = pal.dim)
 
         Section("อากาศยาน (ADS-B)", "แสดงเครื่องบินบนแท็บแผนที่")
         var airSrc by remember { mutableStateOf(Prefs.airSource) }
