@@ -64,7 +64,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -315,7 +319,7 @@ fun MainScreen(onToggle: () -> Unit, onClear: () -> Unit) {
                         onTech = { targetId = it },
                         onGnss = { findingId = null; tab = 2; detectSub = 6 },
                     )
-                    tab == 0 -> HomeV6(onFinding = { findingId = it }, onReport = { openReport(null) })
+                    tab == 0 -> HomeV6(onFinding = { findingId = it }, onReport = { openReport(null) }, onMap = { tab = 1 })
                     tab == 1 -> Box(Modifier.fillMaxSize()) { MapTab(); CompassWarn(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) }
                     tab == 2 -> DetectV6(detectSub, { detectSub = it }, onFinding = { findingId = it })
                     tab == 3 -> CameraEoScreen()
@@ -428,7 +432,7 @@ private fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
 /* ================================================================ ภาพรวม */
 
 @Composable
-fun HomeV6(onFinding: (String) -> Unit, onReport: () -> Unit) {
+fun HomeV6(onFinding: (String) -> Unit, onReport: () -> Unit, onMap: () -> Unit = {}) {
     val pal = LocalPal.current
     val list by Findings.list.collectAsState()
     val area by Findings.area.collectAsState()
@@ -455,7 +459,7 @@ fun HomeV6(onFinding: (String) -> Unit, onReport: () -> Unit) {
                 }
             }
         } else AreaBanner(area, active.size, running, onReport, past.count { it.level != Level.INFO })
-        RadarScope(Modifier.padding(top = 14.dp))
+        RadarScope(Modifier.padding(top = 14.dp), onMap = onMap, onReport = onReport)
         if (!running && past.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("ข้อมูลล่าสุดก่อนหยุดสแกน", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.dim)
@@ -599,7 +603,7 @@ private fun rgColor(g: RGroup): Color = when (g) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RadarScope(modifier: Modifier = Modifier) {
+private fun RadarScope(modifier: Modifier = Modifier, onMap: () -> Unit = {}, onReport: () -> Unit = {}) {
     val pal = LocalPal.current
     val running by Hub.running.collectAsState()
     val sigs by Hub.signals.collectAsState()
@@ -612,12 +616,22 @@ private fun RadarScope(modifier: Modifier = Modifier) {
     val inf = rememberInfiniteTransition(label = "radar2")
     val sweep by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart), label = "sw2")
     val lvlCol = if (!running) pal.muted else if (area == Level.INFO) pal.accent else pal.lvlText(area)
+    var full by remember { mutableStateOf(false) }
+    if (full) RadarFullDialog(onMap = { full = false; onMap() }, onReport = { full = false; onReport() }) { full = false }
     Pane(modifier.fillMaxWidth(), bg = pal.card, pad = 14.dp) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Ic(Ico.radar, pal.accent, 18.dp); Spacer(Modifier.width(7.dp))
                 Text("เรดาร์สนามคลื่น", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
                 Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { full = true }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Ic(Ico.overlay, pal.accent, 15.dp); Spacer(Modifier.width(4.dp))
+                    Text("เต็มจอ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
+                }
+                Spacer(Modifier.width(6.dp))
                 Text(if (running) area.th else "หยุดสแกน", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = lvlCol)
             }
             Box(Modifier.fillMaxWidth().height(300.dp).padding(top = 10.dp), contentAlignment = Alignment.Center) {
@@ -666,6 +680,112 @@ private fun RadarScope(modifier: Modifier = Modifier) {
                         Spacer(Modifier.width(5.dp))
                         Text("${gs.g.short} ${gs.devices.size}", fontSize = 11.sp, color = pal.dim)
                     }
+                }
+            }
+        }
+    }
+}
+
+/* ===== Stage 2: เรดาร์เต็มจอ (ภาพรวมยุทธวิธี) ===== */
+@Composable
+private fun RadarFullDialog(onMap: () -> Unit, onReport: () -> Unit, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val pal = LocalPal.current
+        val ctx = LocalContext.current
+        val running by Hub.running.collectAsState()
+        val sigs by Hub.signals.collectAsState()
+        val area by Findings.area.collectAsState()
+        val list by Findings.list.collectAsState()
+        val me by GeoStore.me.collectAsState()
+        val heading by GeoStore.heading.collectAsState()
+        var tick by remember { mutableIntStateOf(0) }
+        LaunchedEffect(running) { while (running) { delay(1200); tick++ } }
+        val sums = remember(sigs, tick) { Groups.summary(false) }
+        val total = remember(sums) { sums.sumOf { it.devices.size } }
+        val cats = RGroup.entries
+        val inf = rememberInfiniteTransition(label = "radarF")
+        val sweep by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart), label = "swF")
+        val active = list.filter { it.level != Level.INFO }
+        val top = active.maxByOrNull { it.level.rank }
+        val ribbon = if (!running) pal.muted else if (area == Level.INFO) pal.accent else pal.lvlFill(area)
+
+        Surface(Modifier.fillMaxSize(), color = pal.dark) {
+            Column(Modifier.fillMaxSize()) {
+                // Threat ribbon
+                Row(
+                    Modifier.fillMaxWidth().background(ribbon.copy(alpha = 0.16f)).border(1.dp, ribbon.copy(alpha = 0.5f), RoundedCornerShape(0.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Ic(Ico.radar, ribbon, 20.dp); Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (!running) "หยุดสแกน" else "ระดับพื้นที่: ${area.th}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ribbon)
+                        Text(top?.let { "เด่นสุด: ${it.title}" } ?: "ไม่มีรายการเฝ้าระวัง", fontSize = 11.5.sp, color = pal.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text("${active.size} เฝ้าระวัง", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ribbon)
+                }
+
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize().padding(10.dp)) {
+                        val cx = size.width / 2; val cy = size.height / 2
+                        val R = (size.minDimension / 2) - 22.dp.toPx()
+                        listOf(1f, 0.75f, 0.5f, 0.25f).forEach { k -> drawCircle(pal.border, R * k, Offset(cx, cy), style = Stroke(1.dp.toPx())) }
+                        val lp = android.graphics.Paint().apply { color = pal.dim.toArgb(); textSize = 10.dp.toPx(); isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER }
+                        cats.forEachIndexed { i, g ->
+                            val a = Math.toRadians(-90.0 + i * 360.0 / cats.size)
+                            val ex = (cx + Math.cos(a) * R).toFloat(); val ey = (cy + Math.sin(a) * R).toFloat()
+                            drawLine(pal.border.copy(alpha = 0.5f), Offset(cx, cy), Offset(ex, ey), 1.dp.toPx())
+                            val lx = (cx + Math.cos(a) * (R + 12.dp.toPx())).toFloat(); val ly = (cy + Math.sin(a) * (R + 12.dp.toPx())).toFloat() + 4.dp.toPx()
+                            drawContext.canvas.nativeCanvas.drawText(g.short, lx, ly, lp)
+                        }
+                        if (running) {
+                            val sa = sweep * 360.0 - 90.0
+                            for (t in 0..18) {
+                                val aa = Math.toRadians(sa - t * 2.2)
+                                drawLine(pal.accent.copy(alpha = (1f - t / 18f) * 0.22f), Offset(cx, cy), Offset((cx + Math.cos(aa) * R).toFloat(), (cy + Math.sin(aa) * R).toFloat()), 2.dp.toPx())
+                            }
+                            val sar = Math.toRadians(sa)
+                            drawLine(pal.accent, Offset(cx, cy), Offset((cx + Math.cos(sar) * R).toFloat(), (cy + Math.sin(sar) * R).toFloat()), 1.6.dp.toPx())
+                        }
+                        sums.forEach { gs ->
+                            val base = -90.0 + cats.indexOf(gs.g) * 360.0 / cats.size
+                            val span = 360.0 / cats.size - 14.0
+                            gs.devices.forEachIndexed { di, v ->
+                                val ang = Math.toRadians(base + 7.0 + (di * 37.0) % span)
+                                val fr = ((-40f - v.sig.maxLevel) / 60f).coerceIn(0.1f, 1f)
+                                val px = (cx + Math.cos(ang) * R * fr).toFloat(); val py = (cy + Math.sin(ang) * R * fr).toFloat()
+                                val threat = v.level != Level.INFO
+                                val col = if (threat) pal.lvlFill(v.level) else rgColor(gs.g)
+                                if (threat) drawCircle(col.copy(alpha = 0.35f), 12.dp.toPx(), Offset(px, py))
+                                drawCircle(col, (if (threat) 5.5f else 3.5f).dp.toPx(), Offset(px, py))
+                            }
+                        }
+                        // ทิศที่เครื่องหันไป (ถ้ามีเข็มทิศ)
+                        heading?.let {
+                            val a = Math.toRadians(-90.0 + it)
+                            drawLine(pal.suspect, Offset(cx, cy), Offset((cx + Math.cos(a) * R).toFloat(), (cy + Math.sin(a) * R).toFloat()), 2.dp.toPx())
+                        }
+                        drawCircle(pal.accent, 6.dp.toPx(), Offset(cx, cy))
+                    }
+                    // HUD มุมจอ
+                    Column(Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                        Text("$total", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = pal.text)
+                        Text("สัญญาณ", fontSize = 10.sp, color = pal.dim)
+                    }
+                    Column(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalAlignment = Alignment.End) {
+                        Text(if (GeoStore.fresh() != null) "GPS ✓" else "GPS…", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (GeoStore.fresh() != null) pal.accent else pal.warn)
+                        heading?.let { Text("หันหน้า ${GeoStore.compass(it)} ${it.toInt()}°", fontSize = 11.sp, color = pal.dim) }
+                    }
+                    Text(com.seen.jeoc.Analyzer.time(System.currentTimeMillis()).take(5), Modifier.align(Alignment.BottomStart).padding(12.dp), fontSize = 12.sp, color = pal.dim)
+                }
+
+                // ปุ่มลัด
+                Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("แผนที่", Ico.map, 1, Modifier.weight(1f)) { onMap() }
+                    Btn("รายงาน", Ico.doc, 1, Modifier.weight(1f)) { onReport() }
+                    Btn(if (running) "หยุด" else "เริ่ม", if (running) Ico.stop else Ico.radar, if (running) 1 else 0, Modifier.weight(1f)) {
+                        if (running) com.seen.jeoc.Controller.stop() else com.seen.jeoc.Controller.start(ctx)
+                    }
+                    Btn("ปิด", Ico.chevron, 1, Modifier.weight(1f)) { onClose() }
                 }
             }
         }
