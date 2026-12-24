@@ -2,6 +2,7 @@ package com.seen.jeoc.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -178,4 +179,4 @@ fun ReplayScreen() {
 
 /** ช่วยเลื่อนแนวนอนโดยไม่ต้อง import เพิ่ม (ใช้ scrollable row) */
 @Composable
-private fun Modifier.horizontalScrollRow(): Modifier = this.then(androidx.compose.foundation.horizontalScroll(rememberScrollState()))
+private fun Modifier.horizontalScrollRow(): Modifier = this.horizontalScroll(rememberScrollState())
