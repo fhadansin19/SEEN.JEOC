@@ -74,7 +74,6 @@ import com.seen.jeoc.Band
 import com.seen.jeoc.DronePt
 import com.seen.jeoc.GeoSample
 import com.seen.jeoc.GeoStore
-import com.seen.jeoc.Band
 import com.seen.jeoc.FType
 import com.seen.jeoc.Findings
 import com.seen.jeoc.Hub
@@ -186,8 +185,7 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
         threats = if ("mgrs" in layers) Findings.list.value.filter { it.level != Level.INFO && it.lat != null && it.lon != null }
             .map { ThreatMark(it.lat!!, it.lon!!, it.level.rank, threatGlyph(it.type), it.title) } else emptyList(),
         peers = if ("cop" in layers) com.seen.jeoc.Cot.peers.value else emptyList(),
-        rfDevices = if ("rfdev" in layers && me != null) {
-            val m = me
+        rfDevices = GeoStore.me.value?.takeIf { "rfdev" in layers }?.let { m ->
             Hub.signals.value.values
                 .filter { it.band.rf && it.band != Band.GNSS }
                 .sortedByDescending { it.level }.take(60)
@@ -200,7 +198,7 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
                     val lon = m.lon + GeoStore.metersToDegLon(range, m.lat) * Math.sin(Math.toRadians(ang))
                     RfMark(lat, lon, s.band.argb, s.name.ifBlank { s.band.th }, range.toInt(), brg != null, s.band.th)
                 }
-        } else emptyList(),
+        } ?: emptyList(),
     )
 }
 
