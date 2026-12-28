@@ -74,6 +74,7 @@ import com.seen.jeoc.Band
 import com.seen.jeoc.DronePt
 import com.seen.jeoc.GeoSample
 import com.seen.jeoc.GeoStore
+import com.seen.jeoc.Band
 import com.seen.jeoc.FType
 import com.seen.jeoc.Findings
 import com.seen.jeoc.Hub
@@ -132,10 +133,14 @@ data class Scene(
     val mgrs: Boolean = false,
     val threats: List<ThreatMark> = emptyList(),
     val peers: List<com.seen.jeoc.Cot.Peer> = emptyList(),
+    val rfDevices: List<RfMark> = emptyList(),
 )
 
 /** สัญลักษณ์เป้าหมายเชิงยุทธวิธี (สิ่งที่พบที่มีพิกัด) */
 data class ThreatMark(val lat: Double, val lon: Double, val rank: Int, val glyph: String, val title: String)
+
+/** อุปกรณ์ที่ตรวจจับจากคลื่น (Wi-Fi/BLE/LTE…) วางบนแผนที่โดยประมาณจากความแรง */
+data class RfMark(val lat: Double, val lon: Double, val color: Long, val label: String, val rangeM: Int, val dirKnown: Boolean, val band: String)
 
 private fun Sig.isNoise() = band == Band.BLE && randomMac && !tracker && kind == Kind.NORMAL && vendor == null
 
@@ -181,6 +186,21 @@ private suspend fun buildScene(layers: Set<String>, selected: String?, target: S
         threats = if ("mgrs" in layers) Findings.list.value.filter { it.level != Level.INFO && it.lat != null && it.lon != null }
             .map { ThreatMark(it.lat!!, it.lon!!, it.level.rank, threatGlyph(it.type), it.title) } else emptyList(),
         peers = if ("cop" in layers) com.seen.jeoc.Cot.peers.value else emptyList(),
+        rfDevices = if ("rfdev" in layers && me != null) {
+            val m = me
+            Hub.signals.value.values
+                .filter { it.band.rf && it.band != Band.GNSS }
+                .sortedByDescending { it.level }.take(60)
+                .map { s ->
+                    val f = ((s.level - s.band.minV) / (s.band.maxV - s.band.minV)).coerceIn(0f, 1f)
+                    val range = 8.0 * Math.pow(10.0, (1 - f) * 1.6)   // แรง→ใกล้ (~8–320 ม.)
+                    val brg = Locator.bearings.value[s.id]?.lastOrNull()?.deg?.toDouble()
+                    val ang = brg ?: (Math.abs(s.id.hashCode()) % 360).toDouble()
+                    val lat = m.lat + GeoStore.metersToDegLat(range) * Math.cos(Math.toRadians(ang))
+                    val lon = m.lon + GeoStore.metersToDegLon(range, m.lat) * Math.sin(Math.toRadians(ang))
+                    RfMark(lat, lon, s.band.argb, s.name.ifBlank { s.band.th }, range.toInt(), brg != null, s.band.th)
+                }
+        } else emptyList(),
     )
 }
 
@@ -368,6 +388,20 @@ class SceneOverlay : Overlay() {
             p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = pc
             c.drawRect(q.x - 16f, q.y - 16f, q.x + 16f, q.y + 16f, p)
             label(c, pr.callsign, q.x + 20f, q.y - 6f, pc, 22f)
+        }
+
+        // 2.9) อุปกรณ์จากคลื่น (Wi-Fi/BLE/LTE…) — ประมาณจากความแรง · วงกลมโปร่ง=ยังไม่รู้ทิศ ทึบ=รู้ทิศ(DF)
+        for (d in s.rfDevices) {
+            val q = pt(mv, d.lat, d.lon)
+            val dc = d.color.toInt()
+            p.pathEffect = null
+            if (d.dirKnown) {
+                p.style = Paint.Style.FILL; p.color = dc; c.drawCircle(q.x.toFloat(), q.y.toFloat(), 7f, p)
+            } else {
+                p.style = Paint.Style.FILL; p.color = (dc and 0x00FFFFFF) or 0x33000000; c.drawCircle(q.x.toFloat(), q.y.toFloat(), 7f, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = dc; c.drawCircle(q.x.toFloat(), q.y.toFloat(), 7f, p)
+            }
+            label(c, d.label, q.x + 11f, q.y + 4f, dc, 20f)
         }
 
         // 2.7) เส้นทางการเคลื่อนที่ของเป้า (จากตำแหน่งที่ระบุได้ตามเวลา)
@@ -578,6 +612,9 @@ fun MapTab() {
     val airStatus by Air.status.collectAsState()
 
     var layers by remember { mutableStateOf(setOf("wifi", "cell", "drone", "air", "track", "rings")) }
+    // เปิดเลเยอร์ "หน่วยอื่น (CoT)" ให้เองเมื่อมีหน่วยอื่นส่งเข้ามา
+    val copPeers by com.seen.jeoc.Cot.peers.collectAsState()
+    LaunchedEffect(copPeers.isNotEmpty()) { if (copPeers.isNotEmpty() && "cop" !in layers) layers = layers + "cop" }
     var selected by remember { mutableStateOf<String?>(null) }
     var follow by remember { mutableStateOf(true) }
     var style by remember { mutableIntStateOf(Prefs.mapStyle) }
@@ -590,6 +627,9 @@ fun MapTab() {
     var open by remember { mutableStateOf(false) }
     var scene by remember { mutableStateOf(Scene()) }
     var msg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect("rfdev" in layers) {
+        if ("rfdev" in layers) msg = "อุปกรณ์จากคลื่น = ตำแหน่งประมาณจากความแรง · วงโปร่ง = ยังไม่รู้ทิศ (ใช้หาทิศ DF เพื่อระบุจริง)"
+    }
 
     val overlay = remember { SceneOverlay() }
     val mapRef = remember { arrayOfNulls<MapView>(1) }
@@ -639,7 +679,7 @@ fun MapTab() {
             Modifier.fillMaxWidth().background(pal.bg).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf("wifi" to "Wi-Fi", "ble" to "BLE", "cell" to "เซลล์", "drone" to "โดรน", "air" to "✈ อากาศยาน", "track" to "เส้นทาง/GNSS", "rings" to "วงระยะ", "mgrs" to "MGRS/ยุทธวิธี", "cop" to "หน่วยอื่น (CoT)", "hideReg" to "ซ่อนที่ลงทะเบียน")
+            listOf("wifi" to "Wi-Fi", "ble" to "BLE", "cell" to "เซลล์", "drone" to "โดรน", "air" to "✈ อากาศยาน", "track" to "เส้นทาง/GNSS", "rings" to "วงระยะ", "mgrs" to "MGRS/ยุทธวิธี", "cop" to "หน่วยอื่น (CoT)", "rfdev" to "อุปกรณ์จากคลื่น", "hideReg" to "ซ่อนที่ลงทะเบียน")
                 .forEach { (k, n) -> MapChip(n, k in layers) { layers = if (k in layers) layers - k else layers + k } }
         }
 
@@ -696,8 +736,19 @@ fun MapTab() {
                 }
             }
 
-            // ปุ่มซูมเข้า/ออก (มุมขวาล่าง)
+            // ปุ่มซูมเข้า/ออก + จัดให้พอดี (มุมขวาล่าง)
             Column(Modifier.align(Alignment.BottomEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RoundBtn(Ico.map, "จัดแผนที่ให้พอดีกับจุดที่พบ", false) {
+                    val mv = mapRef[0]
+                    val pts = ArrayList<org.osmdroid.util.GeoPoint>()
+                    me?.let { pts.add(org.osmdroid.util.GeoPoint(it.lat, it.lon)) }
+                    scene.rfDevices.forEach { pts.add(org.osmdroid.util.GeoPoint(it.lat, it.lon)) }
+                    scene.peers.forEach { pts.add(org.osmdroid.util.GeoPoint(it.lat, it.lon)) }
+                    scene.drones.forEach { pts.add(org.osmdroid.util.GeoPoint(it.lat, it.lon)) }
+                    if (mv != null && pts.size >= 2) { follow = false; runCatching { mv.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPoints(pts), true, 120) } }
+                    else if (mv != null && pts.size == 1) { follow = false; mv.controller.animateTo(pts[0]) }
+                    else msg = "ยังไม่มีจุดให้จัด — เปิดเลเยอร์ ‘อุปกรณ์จากคลื่น’ และรอ GPS"
+                }
                 RoundBtn(Ico.plus, "ซูมเข้า", false) { follow = false; mapRef[0]?.controller?.zoomIn() }
                 RoundBtn(Ico.minus, "ซูมออก", false) { follow = false; mapRef[0]?.controller?.zoomOut() }
             }
